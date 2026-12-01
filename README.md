@@ -113,11 +113,12 @@ with a `page.tsx` under `app/`.
 | `app/api/v1/[...resource]/route.ts` | The REST v1 router. One catch-all, one `switch` on method + group. |
 | `app/api/mcp/route.ts` | The remote MCP endpoint (stateless POST). |
 | `app/api/webhooks/stripe/` | Stripe fulfillment. Must be a **Connect** endpoint; credits are granted only here. |
+| `app/api/health/route.ts` | Operator-only redacted health report. See `docs/OBSERVABILITY.md`. |
 | `app/actions/` | Server Actions the dashboard calls. |
 | `app/db/` | Drizzle schema and client. |
 | `lib/services/` | Business logic. Every transport (REST, MCP, Server Action, UI) calls these. |
 | `lib/*.test.ts` | Tests, including `*.integration.test.ts` against a real database. |
-| `docs/` | Deeper contracts: `MCP.md`, `SUBSCRIPTIONS.md`, `WEBHOOKS.md`, `REFOCUS.md`. |
+| `docs/` | Deeper contracts: `MCP.md`, `SUBSCRIPTIONS.md`, `WEBHOOKS.md`, `REFOCUS.md`, `OBSERVABILITY.md`. |
 | `drizzle/` | Migrations. `0000` is the squashed baseline; later files are applied in order. |
 
 Adding a page means creating a directory with a `page.tsx`, not registering a

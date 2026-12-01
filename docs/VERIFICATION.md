@@ -10,7 +10,7 @@ Run from the repository root. Node `>=24`, npm (the lockfile is npm's).
 
 | Command | What it proves | Needs a database |
 | --- | --- | --- |
-| `npm test` | 149 unit cases; every database suite skips itself | no |
+| `npm test` | 179 unit cases; every database suite skips itself | no |
 | `npx tsc --noEmit` | types | no |
 | `npm run check` | Biome lint + format | no |
 | `MIGRATION_TEST_DATABASE_URL=… npm run verify:migrations` | clean migrate, idempotent re-run, seeded upgrade | yes |
@@ -304,7 +304,7 @@ so new scripts are not linted at all.
 
 | Gate | Today |
 | --- | --- |
-| `npm test` (offline) | 149 tests, 103 pass, 46 skip, 0 fail |
+| `npm test` (offline) | 179 tests, 133 pass, 46 skip, 0 fail |
 | `npm test` (disposable DB) | 226 pass, 0 fail |
 | `npx tsc --noEmit` | clean |
 | `npm run check` | **183 errors, 18 warnings** (pre-existing) |
