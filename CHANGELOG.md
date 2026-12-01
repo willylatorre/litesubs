@@ -140,6 +140,22 @@ All notable changes to this project will be documented in this file.
   stale claims about the live-release gate and the Cal.com webhook placeholder.
 
 ### Added
+- **A redacted operator health surface.** `GET /api/health` reports payment,
+  credit-ledger, Connect, and outgoing-webhook health as **counts and stable codes
+  only**, so an operator can see what is stuck without a database console and
+  without any customer email, Stripe id, API key, provider message, or webhook
+  body leaving the process. It is gated by a single shared secret
+  (`Authorization: Bearer $OBSERVABILITY_SECRET`), compared in constant time,
+  because this application has no admin role; an unset or short secret disables
+  the endpoint with `503 NOT_CONFIGURED` rather than opening it. The credit
+  section reads `credit_grants` (authoritative) and not the cached enrollment
+  column, and flags the two defects `0024` closed: a grant naming a source another
+  grant already names, and units still held past their expiry. The `spend` section
+  counts receipts per currency and states in its own payload what it does not
+  measure — no money figure is derived here, because `lib/services/reporting.ts`
+  already owns that per currency. `docs/OBSERVABILITY.md` is the contract; the
+  redaction cases feed adversarial rows (an email in a status column, `pi_…` in
+  `lastError`) and assert the serialized report matches none of those shapes.
 - **A verification baseline and a safe-target guard.** `docs/VERIFICATION.md`
   records the commands, what each one proves, and the failures that exist today.
   `npm test` now refuses to run when a database URL points anywhere but a local
