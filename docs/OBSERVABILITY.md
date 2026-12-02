@@ -139,3 +139,22 @@ needs.
 - No write path: this surface reports state and retries nothing.
 - No migration and no schema change. `drizzle-kit generate` remains unusable
   (see `docs/VERIFICATION.md`); nothing here needed one.
+
+## One maintenance hook, added by T124
+
+T124's rate-limit table needs an occasional sweep of rows that have aged out of
+the window, and this repository has no scheduled worker to attach one to. Rather
+than add an always-on process whose only failure mode is silent, the sweep rides
+on this endpoint: `handleObservabilityRequest` takes an optional `sweep` callback
+that runs **after** the gate and **after** the report is built.
+
+- After the gate, so an unauthenticated caller cannot trigger a `DELETE`.
+- After the report, so a slow sweep cannot delay it.
+- Failure is logged as a category and swallowed, so a pruning problem never
+  hides a health report.
+
+That is a deliberate trade, not an oversight: an operator who polls health prunes
+the table as a side effect, a deployment that never polls it keeps stale rows,
+and disk is the only cost because every admission query filters
+`created_at >= windowStart`. The sweep is not part of the report shape, so this
+contract is unchanged.

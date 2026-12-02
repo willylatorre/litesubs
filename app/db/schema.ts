@@ -906,6 +906,54 @@ export const webhookDeliveryAttempts = pgTable(
 	],
 );
 
+/**
+ * One admitted request against a creator's rolling rate-limit budget (T124).
+ *
+ * The row **is** the budget: a refused request writes nothing, because a row
+ * for work that never ran would charge the caller for a request it did not make
+ * and the next attempt would be refused by a number the first one invented.
+ *
+ * Postgres rather than a process-local counter on purpose. A counter in memory
+ * works exactly until a second worker appears, and then it silently halves the
+ * effective limit with no error anywhere — the same trap the credit ledger avoids
+ * by keeping the truth in the database. The advisory lock in
+ * `lib/services/rate-limit.ts` is what makes count-then-insert one decision.
+ *
+ * No `expiresAt`: a rate limit describes what already happened, not a slot being
+ * held. Concurrency is a separate concern, and rows age out of `createdAt`'s
+ * window. The FK so a deleted creator's rows go with them, rather than lingering
+ * as unattributable counts.
+ */
+export const rateLimitEntries = pgTable(
+	"rate_limit_entries",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		creatorId: text("creator_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** Why this row exists: the path's own audit trail, no row values. */
+		budgetClass: text("budget_class").notNull(),
+		units: integer("units").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		// Covers the window query: everything for one creator/class since a cutoff,
+		// ordered for the oldest-row lookup `Retry-After` needs.
+		index("rate_limit_entries_window_idx").on(
+			table.creatorId,
+			table.budgetClass,
+			table.createdAt,
+		),
+		// The sweep's access path: age only, across every creator.
+		index("rate_limit_entries_created_at_idx").on(table.createdAt),
+		check("rate_limit_entries_units_non_negative", sql`${table.units} >= 0`),
+	],
+);
+
 // Relations
 
 export const plansRelations = relations(plans, ({ one, many }) => ({

@@ -658,6 +658,16 @@ const NO_STORE = { "Cache-Control": "no-store" } as const;
 export async function handleObservabilityRequest(input: {
 	request: Request;
 	load: () => Promise<ObservabilityReport>;
+	/**
+	 * Optional maintenance hook, run only after the gate admits the caller.
+	 *
+	 * T124 uses it for the rate-limit sweep. It lives here rather than in `load`
+	 * so a sweep cannot delay or fail the report, and after the gate so an
+	 * unauthenticated caller cannot trigger a table delete. Injected like `load`
+	 * so this module keeps no database import and a test can assert the gate
+	 * ordering.
+	 */
+	sweep?: () => Promise<unknown>;
 	/** Defaults to `OBSERVABILITY_SECRET`. */
 	secret?: string | null;
 }): Promise<Response> {
@@ -687,6 +697,16 @@ export async function handleObservabilityRequest(input: {
 
 	try {
 		const report = await input.load();
+		// Maintenance that must never change the answer. A failure here is logged
+		// as a category and the report is still returned: a pruning problem is not
+		// a health problem, and the alternative is an operator losing the report
+		// they asked for because a delete failed.
+		if (input.sweep)
+			await input.sweep().catch((error) => {
+				console.error("Observability maintenance failed", {
+					type: error instanceof Error ? error.name : "UnknownError",
+				});
+			});
 		return Response.json(report, { status: 200, headers: NO_STORE });
 	} catch (error) {
 		// `errorResponse` logs the error's name only and answers a generic 500,

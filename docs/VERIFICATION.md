@@ -10,7 +10,7 @@ Run from the repository root. Node `>=24`, npm (the lockfile is npm's).
 
 | Command | What it proves | Needs a database |
 | --- | --- | --- |
-| `npm test` | 179 unit cases; every database suite skips itself | no |
+| `npm test` | 204 unit cases; every database suite skips itself | no |
 | `npx tsc --noEmit` | types | no |
 | `npm run check` | Biome lint + format | no |
 | `MIGRATION_TEST_DATABASE_URL=… npm run verify:migrations` | clean migrate, idempotent re-run, seeded upgrade | yes |
@@ -86,10 +86,10 @@ a secret — so it must accept a remote host. It keeps its own narrower protecti
 
 ## Migration inventory
 
-`drizzle/meta/_journal.json` has 25 entries and all 25 `.sql` files exist. Only
+`drizzle/meta/_journal.json` has 26 entries and all 26 `.sql` files exist. Only
 16 snapshots do. The gap is not cosmetic: **the newest snapshot is `0017`, so every
 future `drizzle-kit generate` diffs against `0017`**, while the database has
-already applied `0018`–`0024`.
+already applied `0018`–`0025`.
 
 | Journal entry | SQL | Snapshot | Consequence |
 | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ already applied `0018`–`0024`.
 | `0022_platform_paid_through` | yes | **no** | `paid_through_at` invisible to `generate` |
 | `0023_platform_paid_through_checked` | yes | **no** | `paid_through_checked_at` invisible to `generate` |
 | `0024_ledger_integrity` | yes | **no** | hand-written; see below |
+| `0025_rate_limit_entries` | yes | **no** | hand-written; one new table (T124) |
 
 Measured, not inferred:
 
@@ -150,15 +151,19 @@ is a migration-history change and therefore **not** done here — see
 `npm run verify:migrations` runs both against `MIGRATION_TEST_DATABASE_URL` and
 prints a hash per table so two runs can be compared.
 
-Clean from scratch, 2026-11-25 (after `0024`):
+Clean from scratch, 2026-12-01 (after `0025`):
 
 ```
-first pass: applied 25 migrations
-tables: 32
+first pass: applied 26 migrations
+tables: 33
 second pass: applied 0 migrations (must be 0)
 idempotency: no-op
-drizzle.__drizzle_migrations rows: 25
+drizzle.__drizzle_migrations rows: 26
 ```
+
+The `0024` run on 2026-11-25 measured 25 migrations and 32 tables; `0025` adds
+one table and one journal entry, and the seeded-upgrade fingerprints are
+byte-identical to that run's.
 
 Idempotency comes from the journal table, not from the SQL: the statements are
 plain `CREATE TYPE`/`ALTER TABLE` and fail if replayed by hand. The script
@@ -177,7 +182,7 @@ rest. Every probed table was byte-identical after the upgrade:
   transactions     rows= 1 sha256=4c6a26bb3168d0da151655f598f70e06234c7ecec50fbe4cc89c18370c06c1f8
   payments         rows= 1 sha256=a739748d8f82f16ab7722f402ccfe62f54306e3d28311938516bdfd96a8606fc
 row preservation: all probed tables byte-identical
-final tables: 32
+final tables: 33
 ```
 
 `npm run db:migrate` was also run twice on a genuinely fresh database: 25 journal
@@ -304,8 +309,8 @@ so new scripts are not linted at all.
 
 | Gate | Today |
 | --- | --- |
-| `npm test` (offline) | 179 tests, 133 pass, 46 skip, 0 fail |
-| `npm test` (disposable DB) | 226 pass, 0 fail |
+| `npm test` (offline) | 204 tests, 158 pass, 46 skip, 0 fail |
+| `npm test` (disposable DB) | 281 pass, 0 fail |
 | `npx tsc --noEmit` | clean |
 | `npm run check` | **183 errors, 18 warnings** (pre-existing) |
 | `npm run build` | passes, no credentials needed |

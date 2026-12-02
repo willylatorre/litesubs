@@ -19,6 +19,7 @@ import {
 } from "@/lib/webhook-events";
 import { assertCanUseDeveloperFeatures, getEntitlement } from "./entitlements";
 import { type Principal, requireScope, ServiceError } from "./principal";
+import { requireRateLimitBudget } from "./rate-limit";
 
 export {
 	DELIVERY_TIMEOUT_MS,
@@ -547,6 +548,20 @@ export async function retryDelivery(principal: Principal, deliveryId: string) {
 			409,
 		);
 
+	/**
+	 * T124 — a retry is a fresh outbound HTTP request to a URL the creator chose,
+	 * so it spends the same budget the original delivery did.
+	 *
+	 * The guard is deliberately *after* the not-found and already-delivered
+	 * checks: neither makes a request, and charging them would let a caller that
+	 * retries an already-successful delivery burn its own budget for nothing.
+	 * What reaches the guard is a request that will actually leave this process.
+	 */
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "outbound_delivery",
+	});
+
 	const result = await attemptDelivery({
 		id: delivery.id,
 		creatorId: delivery.creatorId,
@@ -602,6 +617,13 @@ export async function sendTestEvent(principal: Principal, endpointId: string) {
 		),
 	});
 	if (!endpoint) throw new ServiceError("NOT_FOUND", "Endpoint not found", 404);
+	// T124 — a test event is a real outbound request to a creator-chosen URL, so
+	// it draws from the same budget as a retry. Without this the "test" button is
+	// an unbounded request generator that also writes a delivery row per press.
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "outbound_delivery",
+	});
 	return emitWebhookEvent({
 		creatorId: principal.creatorId,
 		type: "credits.changed",

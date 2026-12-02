@@ -100,6 +100,9 @@ test("the snapshot gap is exactly the documented set", () => {
 		// migration-history change (see docs/VERIFICATION.md), so this entry has
 		// none either and its absence is recorded here on purpose.
 		"0024_ledger_integrity",
+		// T124 added another hand-written table migration, for the same reason:
+		// `generate` is unusable until the snapshots are repaired.
+		"0025_rate_limit_entries",
 	]);
 });
 

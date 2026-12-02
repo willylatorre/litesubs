@@ -1,5 +1,6 @@
 import { handleObservabilityRequest } from "@/lib/observability";
 import { loadObservabilityReport } from "@/lib/services/observability";
+import { sweepRateLimitEntries } from "@/lib/services/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -28,5 +29,14 @@ export async function GET(request: Request) {
 	return handleObservabilityRequest({
 		request,
 		load: () => loadObservabilityReport(),
+		/**
+		 * T124 — age out rate-limit rows from this operator path.
+		 *
+		 * There is no scheduled worker in this repository (see
+		 * `sweepRateLimitEntries`), so the sweep rides on the one periodic
+		 * authenticated request an operator already makes. It is after the gate and
+		 * after the report, and its failure never changes the response.
+		 */
+		sweep: () => sweepRateLimitEntries(),
 	});
 }
