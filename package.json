@@ -103,6 +103,10 @@
 		"better-auth": {
 			"drizzle-orm": "^0.45.4"
 		},
-		"stripe": "23.1.0"
+		"stripe": "23.1.0",
+		"cross-spawn": "^7.1.0",
+		"ws": "^8.23.0",
+		"typescript-eslint": "^8.74.0",
+		"esbuild": "^0.25.12"
 	}
 }
