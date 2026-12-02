@@ -31,6 +31,7 @@ import {
 	listLiveSubscriptions,
 	stopLiveSubscriptions,
 } from "./account-disconnect";
+import { requireCreatorActive } from "./creator-block";
 import { ServiceError } from "./principal";
 import { requireRateLimitBudget } from "./rate-limit";
 import type { SubscriptionManagementAdapter } from "./subscriptions";
@@ -306,6 +307,10 @@ export async function startNewAccountOnboarding(input: {
 	 * `createOnboardingLink` is a real provider call on every resume; only
 	 * `createConnectedAccount` is idempotent per creator.
 	 */
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(input.creatorId);
 	await requireRateLimitBudget({
 		creatorId: input.creatorId,
 		class: "provider_account",
@@ -462,6 +467,9 @@ export async function startExistingAccountConnection(creatorId: string) {
 	 * ways to start the same Connect flow, so a creator cannot double their
 	 * allowance by alternating between them.
 	 */
+	// T124 — the creator must not be under an operator hold. Same call site as
+	// the rate limit, so a path that is budget-guarded is also block-guarded.
+	await requireCreatorActive(creatorId);
 	await requireRateLimitBudget({
 		creatorId,
 		class: "provider_account",

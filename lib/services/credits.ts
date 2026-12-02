@@ -9,6 +9,7 @@ import {
 	subscriptions,
 	transactions,
 } from "@/app/db/schema";
+import { requireCreatorActive } from "./creator-block";
 import { usableBalance, usableGrantFilter } from "./credit-balance";
 import { resolveCustomer } from "./customers";
 import { resolvePublishedPlan } from "./plans";
@@ -432,6 +433,10 @@ export async function adjustCredits(
 	 * shape this bounds, and the ledger's idempotency — not this budget — is what
 	 * makes the second call a no-op on the balance.
 	 */
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: data.type === "usage" ? "credit_spend" : "credit_grant",

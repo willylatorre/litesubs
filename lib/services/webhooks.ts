@@ -17,6 +17,7 @@ import {
 	type WebhookEvent,
 	type WebhookEventType,
 } from "@/lib/webhook-events";
+import { requireCreatorActive } from "./creator-block";
 import { assertCanUseDeveloperFeatures, getEntitlement } from "./entitlements";
 import { type Principal, requireScope, ServiceError } from "./principal";
 import { requireRateLimitBudget } from "./rate-limit";
@@ -557,6 +558,10 @@ export async function retryDelivery(principal: Principal, deliveryId: string) {
 	 * retries an already-successful delivery burn its own budget for nothing.
 	 * What reaches the guard is a request that will actually leave this process.
 	 */
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: "outbound_delivery",
@@ -620,6 +625,10 @@ export async function sendTestEvent(principal: Principal, endpointId: string) {
 	// T124 — a test event is a real outbound request to a creator-chosen URL, so
 	// it draws from the same budget as a retry. Without this the "test" button is
 	// an unbounded request generator that also writes a delivery row per press.
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: "outbound_delivery",

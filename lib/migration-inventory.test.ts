@@ -103,6 +103,7 @@ test("the snapshot gap is exactly the documented set", () => {
 		// T124 added another hand-written table migration, for the same reason:
 		// `generate` is unusable until the snapshots are repaired.
 		"0025_rate_limit_entries",
+		"0026_creator_blocks",
 	]);
 });
 

@@ -9,6 +9,7 @@ import {
 	StripeOfferError,
 } from "@/lib/stripe-offers";
 import { getPaymentReadiness } from "./connect";
+import { requireCreatorActive } from "./creator-block";
 import { resolvePlan, sameOffer } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
 import { requireRateLimitBudget } from "./rate-limit";
@@ -232,6 +233,10 @@ export async function publishPlan(
 	 * charged, because Stripe's idempotency key makes the work free to Stripe but
 	 * does not make the request free to us.
 	 */
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: "provider_object",

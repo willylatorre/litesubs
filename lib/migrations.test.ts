@@ -42,6 +42,7 @@ const MIGRATIONS = [
 	// same reason 0024 does not (see docs/VERIFICATION.md), so this list is the
 	// only place the journal copy grows.
 	"drizzle/0025_rate_limit_entries.sql",
+	"drizzle/0026_creator_blocks.sql",
 ];
 
 /**

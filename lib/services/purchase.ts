@@ -20,6 +20,7 @@ import {
 	createDirectSubscriptionCheckoutSession,
 } from "@/lib/stripe-direct-charges";
 import { getPaymentReadiness } from "./connect";
+import { requireCreatorActive } from "./creator-block";
 import { grantCredits, usableBalance } from "./credits";
 import { resolvePublishedPlan } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
@@ -257,6 +258,10 @@ export async function startPurchase(
 	 * caller burn a legitimate buyer's budget with requests that were never going
 	 * to charge anyone.
 	 */
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: "checkout",
@@ -418,6 +423,10 @@ export async function startSubscription(
 	// Customer and a Checkout Session on the creator's account, and it is the
 	// subscription path that can leave a `pending` row behind on a provider
 	// failure, so a loop here is more expensive than a one-time one.
+	// T124 — the creator must not be under an operator hold.
+	// Same call site as the rate limit, so a path that is
+	// budget-guarded is also block-guarded.
+	await requireCreatorActive(principal.creatorId);
 	await requireRateLimitBudget({
 		creatorId: principal.creatorId,
 		class: "checkout",

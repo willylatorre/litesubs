@@ -954,6 +954,42 @@ export const rateLimitEntries = pgTable(
 	],
 );
 
+/**
+ * T124 — an operator's hold on one creator account.
+ *
+ * One row per block, kept after it is lifted rather than deleted: "why was this
+ * creator blocked last Tuesday" is a question someone asks, and a deleted row
+ * cannot answer it. `liftedAt` is what makes the account active again, so a partial
+ * write cannot leave a block that looks lifted but is not.
+ *
+ * Not a column on `user`: that table belongs to Better Auth and is managed by its
+ * own migration machinery, so our columns there would be at the mercy of an
+ * upgrade. This is our concept with our lifecycle.
+ */
+export const creatorBlocks = pgTable(
+	"creator_blocks",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		creatorId: text("creator_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** An allowlist entry, never operator prose — it is shown to the creator. */
+		code: text("code").notNull(),
+		blockedAt: timestamp("blocked_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		/** Null while the block is in force; set exactly once when it is lifted. */
+		liftedAt: timestamp("lifted_at", { withTimezone: true }),
+	},
+	(table) => [
+		// The admission read: "is there an active block for this creator".
+		index("creator_blocks_active_idx").on(table.creatorId, table.liftedAt),
+		check("creator_blocks_code_not_empty", sql`length(${table.code}) > 0`),
+	],
+);
+
 // Relations
 
 export const plansRelations = relations(plans, ({ one, many }) => ({

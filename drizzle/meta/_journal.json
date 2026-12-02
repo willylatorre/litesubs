@@ -1,188 +1,195 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1794422407762,
-      "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1794436400000,
-      "tag": "0001_plans_enrollments",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1794440000000,
-      "tag": "0002_connected_accounts",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1794444000000,
-      "tag": "0003_connect_oauth",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1794496411754,
-      "tag": "0004_plan_publication",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1794497939175,
-      "tag": "0005_s05_purchase",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1794499756614,
-      "tag": "0006_s06_credit_grants",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1794514782849,
-      "tag": "0007_s07_subscriptions",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1794518907231,
-      "tag": "0008_s08_renewals",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1794521668153,
-      "tag": "0009_s09_cancellation",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1794526232097,
-      "tag": "0010_s11_invites",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1794527064470,
-      "tag": "0011_s12_refunds",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1794582766870,
-      "tag": "0012_s15_disconnect",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1794838951691,
-      "tag": "0013_bookings",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1794839486851,
-      "tag": "0014_outgoing_webhooks",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1794900000000,
-      "tag": "0015_split_calendars",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1794950000000,
-      "tag": "0016_remove_calcom",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1794951000000,
-      "tag": "0017_usernames",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1795232097360,
-      "tag": "0018_drop_bookings",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "7",
-      "when": 1795233097360,
-      "tag": "0019_drop_commission",
-      "breakpoints": true
-    },
-    {
-      "idx": 20,
-      "version": "7",
-      "when": 1795234097360,
-      "tag": "0020_creator_entitlements",
-      "breakpoints": true
-    },
-    {
-      "idx": 21,
-      "version": "7",
-      "when": 1795320497360,
-      "tag": "0021_platform_billing",
-      "breakpoints": true
-    },
-    {
-      "idx": 22,
-      "version": "7",
-      "when": 1795324097360,
-      "tag": "0022_platform_paid_through",
-      "breakpoints": true
-    },
-    {
-      "idx": 23,
-      "version": "7",
-      "when": 1795324098360,
-      "tag": "0023_platform_paid_through_checked",
-      "breakpoints": true
-    },
-    {
-      "idx": 24,
-      "version": "7",
-      "when": 1795324099360,
-      "tag": "0024_ledger_integrity",
-      "breakpoints": true
-    },
-    {
-      "idx": 25,
-      "version": "7",
-      "when": 1795340000000,
-      "tag": "0025_rate_limit_entries",
-      "breakpoints": true
-    }
-  ]
+	"version": "7",
+	"dialect": "postgresql",
+	"entries": [
+		{
+			"idx": 0,
+			"version": "7",
+			"when": 1794422407762,
+			"tag": "0000_init",
+			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "7",
+			"when": 1794436400000,
+			"tag": "0001_plans_enrollments",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1794440000000,
+			"tag": "0002_connected_accounts",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "7",
+			"when": 1794444000000,
+			"tag": "0003_connect_oauth",
+			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1794496411754,
+			"tag": "0004_plan_publication",
+			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "7",
+			"when": 1794497939175,
+			"tag": "0005_s05_purchase",
+			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1794499756614,
+			"tag": "0006_s06_credit_grants",
+			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "7",
+			"when": 1794514782849,
+			"tag": "0007_s07_subscriptions",
+			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1794518907231,
+			"tag": "0008_s08_renewals",
+			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1794521668153,
+			"tag": "0009_s09_cancellation",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1794526232097,
+			"tag": "0010_s11_invites",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1794527064470,
+			"tag": "0011_s12_refunds",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1794582766870,
+			"tag": "0012_s15_disconnect",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1794838951691,
+			"tag": "0013_bookings",
+			"breakpoints": true
+		},
+		{
+			"idx": 14,
+			"version": "7",
+			"when": 1794839486851,
+			"tag": "0014_outgoing_webhooks",
+			"breakpoints": true
+		},
+		{
+			"idx": 15,
+			"version": "7",
+			"when": 1794900000000,
+			"tag": "0015_split_calendars",
+			"breakpoints": true
+		},
+		{
+			"idx": 16,
+			"version": "7",
+			"when": 1794950000000,
+			"tag": "0016_remove_calcom",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "7",
+			"when": 1794951000000,
+			"tag": "0017_usernames",
+			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "7",
+			"when": 1795232097360,
+			"tag": "0018_drop_bookings",
+			"breakpoints": true
+		},
+		{
+			"idx": 19,
+			"version": "7",
+			"when": 1795233097360,
+			"tag": "0019_drop_commission",
+			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "7",
+			"when": 1795234097360,
+			"tag": "0020_creator_entitlements",
+			"breakpoints": true
+		},
+		{
+			"idx": 21,
+			"version": "7",
+			"when": 1795320497360,
+			"tag": "0021_platform_billing",
+			"breakpoints": true
+		},
+		{
+			"idx": 22,
+			"version": "7",
+			"when": 1795324097360,
+			"tag": "0022_platform_paid_through",
+			"breakpoints": true
+		},
+		{
+			"idx": 23,
+			"version": "7",
+			"when": 1795324098360,
+			"tag": "0023_platform_paid_through_checked",
+			"breakpoints": true
+		},
+		{
+			"idx": 24,
+			"version": "7",
+			"when": 1795324099360,
+			"tag": "0024_ledger_integrity",
+			"breakpoints": true
+		},
+		{
+			"idx": 25,
+			"version": "7",
+			"when": 1795340000000,
+			"tag": "0025_rate_limit_entries",
+			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1795426400000,
+			"tag": "0026_creator_blocks",
+			"breakpoints": true
+		}
+	]
 }
