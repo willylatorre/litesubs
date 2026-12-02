@@ -32,6 +32,7 @@ import {
 	stopLiveSubscriptions,
 } from "./account-disconnect";
 import { ServiceError } from "./principal";
+import { requireRateLimitBudget } from "./rate-limit";
 import type { SubscriptionManagementAdapter } from "./subscriptions";
 
 /**
@@ -296,6 +297,19 @@ export async function startNewAccountOnboarding(input: {
 	creatorId: string;
 	email: string;
 }): Promise<{ url: string; accountId: string }> {
+	/**
+	 * T124 — onboarding starts a Stripe Account and its Account Link.
+	 *
+	 * Admitted before the first Stripe call, so a caller that keeps re-opening the
+	 * flow cannot create accounts indefinitely. The one legitimate reason to call
+	 * this often — resuming an unfinished onboarding — is charged too, because
+	 * `createOnboardingLink` is a real provider call on every resume; only
+	 * `createConnectedAccount` is idempotent per creator.
+	 */
+	await requireRateLimitBudget({
+		creatorId: input.creatorId,
+		class: "provider_account",
+	});
 	const existing = await findOwnAccount(input.creatorId);
 	let accountId = existing?.stripeAccountId;
 
@@ -437,6 +451,21 @@ export async function startExistingAccountConnection(creatorId: string) {
 			"Connecting an existing Stripe account is not available yet",
 			503,
 		);
+
+	/**
+	 * T124 — same class as new-account onboarding.
+	 *
+	 * This one writes an OAuth state row and redirects to Stripe's authorization
+	 * page; it creates no Stripe object, but a loop here grows
+	 * `connect_oauth_states` without bound and each entry is a live handle to a
+	 * consent screen. Sharing the class is right because the two are alternative
+	 * ways to start the same Connect flow, so a creator cannot double their
+	 * allowance by alternating between them.
+	 */
+	await requireRateLimitBudget({
+		creatorId,
+		class: "provider_account",
+	});
 
 	const existing = await findOwnAccount(creatorId);
 	if (existing) {

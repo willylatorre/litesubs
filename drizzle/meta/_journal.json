@@ -176,6 +176,13 @@
       "when": 1795324099360,
       "tag": "0024_ledger_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795340000000,
+      "tag": "0025_rate_limit_entries",
+      "breakpoints": true
     }
   ]
 }

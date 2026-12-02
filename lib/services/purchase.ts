@@ -23,6 +23,7 @@ import { getPaymentReadiness } from "./connect";
 import { grantCredits, usableBalance } from "./credits";
 import { resolvePublishedPlan } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
+import { requireRateLimitBudget } from "./rate-limit";
 import { emitWebhookEvent } from "./webhooks";
 
 /**
@@ -242,6 +243,25 @@ export async function startPurchase(
 	if (!user)
 		throw new ServiceError("NOT_FOUND", "Customer account not found", 404);
 
+	/**
+	 * T124 — the creator's rolling budget, before the first provider call.
+	 *
+	 * This is the path that spends the most of it: `ensureCreatorCustomer` can
+	 * create a Stripe Customer on the connected account and the next call creates
+	 * a Checkout Session, so a loop here generates real objects in the creator's
+	 * Stripe Dashboard even when every Checkout is abandoned. Nothing has been
+	 * written locally at this point, so a refusal leaves no receipt behind.
+	 *
+	 * After the plan/readiness checks on purpose: those are local reads whose
+	 * failures are the caller's own bad input, and charging them would let a
+	 * caller burn a legitimate buyer's budget with requests that were never going
+	 * to charge anyone.
+	 */
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "checkout",
+	});
+
 	const customer = await ensureCreatorCustomer(
 		{
 			creatorId: principal.creatorId,
@@ -393,6 +413,15 @@ export async function startSubscription(
 	});
 	if (!user)
 		throw new ServiceError("NOT_FOUND", "Customer account not found", 404);
+
+	// T124 — same budget as the one-time path. A monthly Checkout creates a
+	// Customer and a Checkout Session on the creator's account, and it is the
+	// subscription path that can leave a `pending` row behind on a provider
+	// failure, so a loop here is more expensive than a one-time one.
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "checkout",
+	});
 
 	const customer = await ensureCreatorCustomer(
 		{

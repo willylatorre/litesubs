@@ -13,6 +13,7 @@ import { usableBalance, usableGrantFilter } from "./credit-balance";
 import { resolveCustomer } from "./customers";
 import { resolvePublishedPlan } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
+import { requireRateLimitBudget } from "./rate-limit";
 import { emitWebhookEvent } from "./webhooks";
 
 export { usableBalance, usableBalances } from "./credit-balance";
@@ -407,6 +408,35 @@ export async function adjustCredits(
 			"IDEMPOTENCY_REQUIRED",
 			"Usage requires a debit and stable idempotency key",
 		);
+
+	/**
+	 * T124 — the per-creator rolling rate limit, before anything is written.
+	 *
+	 * Placed here rather than at the route because this function is the one
+	 * funnel every credit mutation passes through: the REST route, the MCP
+	 * `consume_credits` / `grant_credits` tools, and the dashboard's
+	 * `updateEnrollmentCredits` / `updateCustomerCredits` actions all arrive
+	 * here. A guard on the route would be a guard the dashboard skips.
+	 *
+	 * Before the replay lookup and the advisory lock deliberately: a refused
+	 * request must not pay for a replay read, and nothing has been debited yet,
+	 * so refusing here leaves the ledger exactly as it was.
+	 *
+	 * `dry_run` is admitted at zero units. It writes no ledger row and spends no
+	 * provider budget, so charging it a unit would make a preview as expensive as
+	 * the real thing. It still counts as an attempt, because a preview loop is
+	 * still a loop — and that is the case the attempt cap exists for.
+	 *
+	 * A replay (`replayed: true` below) has already been charged by the attempt
+	 * that wrote the row. It is charged again here, deliberately: retries are the
+	 * shape this bounds, and the ledger's idempotency — not this budget — is what
+	 * makes the second call a no-op on the balance.
+	 */
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: data.type === "usage" ? "credit_spend" : "credit_grant",
+		units: data.dryRun ? 0 : undefined,
+	});
 
 	const replay = async (tx: Tx) => {
 		if (!data.key) return null;

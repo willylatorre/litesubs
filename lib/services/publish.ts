@@ -11,6 +11,7 @@ import {
 import { getPaymentReadiness } from "./connect";
 import { resolvePlan, sameOffer } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
+import { requireRateLimitBudget } from "./rate-limit";
 
 /**
  * Publication: the only path that turns draft terms into an offer a customer
@@ -219,6 +220,22 @@ export async function publishPlan(
 		};
 
 	assertPurchasable(draft);
+	/**
+	 * T124 — publishing creates a Stripe Product and a Stripe Price on the
+	 * creator's account, and those are durable objects, not requests that expire.
+	 * A loop here fills their Dashboard with offers nobody can buy.
+	 *
+	 * After the three cheap early returns above (`already_published`, `unchanged`,
+	 * `NO_TERMS`) on purpose: none of them calls Stripe, so charging them would
+	 * make a legitimate retry of a completed publish fail with a limit that a
+	 * real publish never consumed. A retried publish that *does* reach Stripe is
+	 * charged, because Stripe's idempotency key makes the work free to Stripe but
+	 * does not make the request free to us.
+	 */
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "provider_object",
+	});
 	const provisioned = await provisionOffer({
 		creatorId: principal.creatorId,
 		plan,

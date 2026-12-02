@@ -38,6 +38,10 @@ const MIGRATIONS = [
 	"drizzle/0022_platform_paid_through.sql",
 	"drizzle/0023_platform_paid_through_checked.sql",
 	"drizzle/0024_ledger_integrity.sql",
+	// T124 added another hand-written migration. It needs no snapshot for the
+	// same reason 0024 does not (see docs/VERIFICATION.md), so this list is the
+	// only place the journal copy grows.
+	"drizzle/0025_rate_limit_entries.sql",
 ];
 
 /**
