@@ -15,7 +15,11 @@ import {
 	getPayment,
 	markSubscriptionInvoiceFailed,
 } from "@/lib/services/purchase";
-import { applyPaymentRefund } from "@/lib/services/refunds";
+import {
+	applyPaymentDispute,
+	applyPaymentRefund,
+	resolvePaymentDispute,
+} from "@/lib/services/refunds";
 import {
 	cancellationEffectiveAt,
 	syncSubscriptionFromStripe,
@@ -662,6 +666,137 @@ async function handleChargeRefunded(
 	}
 }
 
+/**
+ * T076 — a dispute was opened against the creator's charge.
+ *
+ * The conservative policy (`applyPaymentDispute`): record the dispute for audit
+ * and revoke **no** credits — the creator may win the chargeback, and revoking
+ * on creation would punish them for a loss they can contest. The spendable
+ * units stay spendable until the dispute resolves.
+ */
+export async function handleChargeDisputeCreated(
+	dispute: Stripe.Dispute,
+	eventId: string,
+	eventAccountId?: string,
+): Promise<Response> {
+	if (!eventAccountId) return new Response(null, { status: 200 });
+	const chargeId =
+		typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
+	if (!chargeId) return new Response(null, { status: 200 });
+	try {
+		const charge = await getStripe().charges.retrieve(
+			chargeId,
+			{},
+			{ stripeAccount: eventAccountId },
+		);
+		const paymentIntentId =
+			typeof charge.payment_intent === "string"
+				? charge.payment_intent
+				: (charge.payment_intent?.id ?? null);
+		const fallbackPaymentId = paymentIntentId
+			? await connectedPaymentIdForIntent({
+					stripeAccountId: eventAccountId,
+					paymentIntentId,
+				})
+			: null;
+		const result = await applyPaymentDispute({
+			stripeAccountId: eventAccountId,
+			stripeDisputeId: dispute.id,
+			amount: dispute.amount,
+			currency: dispute.currency,
+			paymentIntentId,
+			fallbackPaymentId,
+			reason: dispute.reason ?? null,
+		});
+		console.log("Recorded charge dispute", {
+			eventId,
+			disputeId: dispute.id,
+			status: result.status,
+		});
+		return new Response(null, { status: 200 });
+	} catch (error) {
+		console.error("Failed to record dispute", {
+			eventId,
+			type: error instanceof Error ? error.name : "UnknownError",
+		});
+		return new Response("Webhook Error", { status: 500 });
+	}
+}
+
+/**
+ * T076 — a dispute was closed.
+ *
+ * If Stripe returned the funds (`funds_refunded`), that is a real money return
+ * and routes through the **refund path**, which revokes the purchase's
+ * remaining unspent units. If the creator won (no funds returned), the dispute
+ * row is marked resolved and nothing else changes. Either way the dispute row
+ * keeps its history.
+ */
+export async function handleChargeDisputeClosed(
+	dispute: Stripe.Dispute,
+	eventId: string,
+	eventAccountId?: string,
+): Promise<Response> {
+	if (!eventAccountId) return new Response(null, { status: 200 });
+	const chargeId =
+		typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
+	if (!chargeId) return new Response(null, { status: 200 });
+	try {
+		const charge = await getStripe().charges.retrieve(
+			chargeId,
+			{},
+			{ stripeAccount: eventAccountId },
+		);
+		const paymentIntentId =
+			typeof charge.payment_intent === "string"
+				? charge.payment_intent
+				: (charge.payment_intent?.id ?? null);
+		const fallbackPaymentId = paymentIntentId
+			? await connectedPaymentIdForIntent({
+					stripeAccountId: eventAccountId,
+					paymentIntentId,
+				})
+			: null;
+		// A closure that returned the funds is a refund. Stripe reports the
+		// returned amount on the balance transactions of the dispute; the
+		// dispute object itself does not carry a `funds_refunded` field, so the
+		// closure is detected by status and the amount by the refund path's own
+		// reconciliation when the charge is next touched. Here we route the
+		// closure through the refund path with the disputed amount as the upper
+		// bound; the refund path refuses anything above the recorded payment.
+		const fundsReturned =
+			dispute.status === "lost" || dispute.status === "warning_closed";
+		if (fundsReturned) {
+			// A returned-funds closure is a refund: route it through the refund
+			// path so the remaining unspent units are revoked exactly once.
+			await applyPaymentRefund({
+				stripeAccountId: eventAccountId,
+				stripeRefundId: `dispute_${dispute.id}`,
+				amount: dispute.amount,
+				currency: dispute.currency,
+				paymentIntentId,
+				fallbackPaymentId,
+			});
+		}
+		await resolvePaymentDispute({
+			stripeAccountId: eventAccountId,
+			stripeDisputeId: dispute.id,
+		});
+		console.log("Closed charge dispute", {
+			eventId,
+			disputeId: dispute.id,
+			status: dispute.status,
+		});
+		return new Response(null, { status: 200 });
+	} catch (error) {
+		console.error("Failed to close dispute", {
+			eventId,
+			type: error instanceof Error ? error.name : "UnknownError",
+		});
+		return new Response("Webhook Error", { status: 500 });
+	}
+}
+
 export async function POST(req: Request) {
 	const secret = process.env.STRIPE_WEBHOOK_SECRET;
 	if (!process.env.STRIPE_SECRET_KEY || !secret)
@@ -722,6 +857,18 @@ export async function POST(req: Request) {
 		case "charge.refunded":
 			return handleChargeRefunded(
 				object as Stripe.Charge,
+				eventId,
+				event.account ?? undefined,
+			);
+		case "charge.dispute.created":
+			return handleChargeDisputeCreated(
+				object as Stripe.Dispute,
+				eventId,
+				event.account ?? undefined,
+			);
+		case "charge.dispute.closed":
+			return handleChargeDisputeClosed(
+				object as Stripe.Dispute,
 				eventId,
 				event.account ?? undefined,
 			);
