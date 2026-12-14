@@ -13,6 +13,33 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **Signed commerce events: versioned envelope, secret rotation, and replay (T071/LS007).**
+  Outgoing webhooks already signed, recorded, tenant-scoped, and manually
+  retryable; what was missing against the acceptance was the envelope version,
+  rotation, and a replay path. `WebhookEvent` now carries `schemaVersion: "1"`
+  (additive — receivers that ignore it keep working). `POST
+  /api/v1/webhooks/:id/rotate` mints a new signing secret and keeps the old one
+  verifying for a bounded **24h overlap** (the signature header already carried
+  space-separated `v1=` values; it now carries two during the overlap, so both
+  old and new receivers verify without a receiver code change). `POST
+  /api/v1/events/:eventId/redeliver` replays a recorded event to another
+  endpoint of the same creator, reusing the stored bytes and event id; the
+  unique `(endpoint_id, event_id)` index makes a duplicate a no-op. Migration
+  `0027` adds the two rotation columns (hand-written, forward-only, like
+  `0024`–`0026`). **Stated, not built:** there is still no scheduler or
+  automatic retry — that is the repository's recorded no-cron decision, and a
+  failed delivery remains a manual-retry dead-letter. The contract artifact
+  (`contract/`) documents all of it, including a new `webhook-delivery-model`
+  known-gap entry. **Proof:** `lib/webhooks-rotation.integration.test.ts`
+  (7 cases: envelope version, rotation inside and after the overlap, rotation
+  scoping, replay bytes/id, replay scoping and subscription check, and a
+  crash-analog recorded-but-unsent delivery that retries with the stored bytes)
+  — 15/15 across both webhook suites on a disposable DB; mutation-checked by
+  ignoring the overlap expiry, which fails exactly the rotation case. The
+  existing suite's envelope-shape assertion was updated to include the new
+  additive field rather than weakened.
+
+### Changed
 - **Versioned service contract for `/api/v1` (T068/LS004).** `contract/` now
   holds the release artifact consumers pin: `openapi.json` (OpenAPI 3.1, built
   from the services' real zod schemas via `lib/contract.ts` — inputs through
@@ -52,8 +79,6 @@ All notable changes to this project will be documented in this file.
   `tryAgainIn`; T124's domain limits on the money paths do answer
   `429` + `Retry-After`. The transport-shape fix is a follow-up. Lifecycle
   documented in `docs/INTEGRATION.md`.
-
-### Changed
 - **Create-plan dialog**: the terms section had three unrelated vertical rhythms —
   a `py-4` wrapper, ad-hoc gaps, and a footer flush against the last field — so
   price, credits, and the submit button shared no baseline. Field spacing is now

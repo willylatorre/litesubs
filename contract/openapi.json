@@ -575,6 +575,54 @@
         "summary": "Enroll a customer on a plan (invoice checkout link, or comp grant)."
       }
     },
+    "/api/v1/events/:eventId/redeliver": {
+      "post": {
+        "operationId": "post_events_:eventId_redeliver",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "alreadyDelivered": {
+                      "description": "boolean — true when this endpoint already had the event",
+                      "type": "string"
+                    },
+                    "delivered": {
+                      "description": "number — 0 or 1",
+                      "type": "string"
+                    },
+                    "eventId": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "failed": {
+                      "description": "number — 0 or 1",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Replay a recorded event to another endpoint of the same creator. Reuses the stored bytes and event id; a duplicate to the same endpoint is a no-op."
+      }
+    },
     "/api/v1/integrationkeys": {
       "get": {
         "operationId": "get_integrationkeys",
@@ -1481,6 +1529,50 @@
         "summary": "Update an endpoint (name/url/events/active)."
       }
     },
+    "/api/v1/webhooks/{id}/rotate": {
+      "post": {
+        "operationId": "post_webhooks_ById_rotate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "id": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "overlapEndsAt": {
+                      "description": "string (ISO) — when the old secret stops verifying",
+                      "type": "string"
+                    },
+                    "signingSecret": {
+                      "description": "string — the new raw secret, present only in this response",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Rotate the endpoint's signing secret. The new secret is returned once; the old one keeps verifying for a bounded overlap (24h) so receivers can redeploy."
+      }
+    },
     "/api/v1/webhooks/{id}/test": {
       "post": {
         "operationId": "post_webhooks_ById_test",
@@ -1617,6 +1709,10 @@
     {
       "id": "versioning",
       "statement": "The surface is /api/v1 with no per-request version negotiation. Compatibility rules: additive fields are minor; removing or renaming a field or changing a status code is breaking and requires a version bump and a new artifact tag."
+    },
+    {
+      "id": "webhook-delivery-model",
+      "statement": "Outgoing webhook delivery is inline at the business write, with every attempt recorded and manual retry only. There is deliberately no scheduler or automatic retry (lib/services/webhooks.ts design rules); a failed delivery stays in status 'failed' and is re-sent from the dashboard or POST /webhooks/:id/test. T071 added the versioned envelope (schemaVersion), secret rotation with a 24h overlap, and event replay (POST /events/:eventId/redeliver)."
     }
   ],
   "x-scopes": [

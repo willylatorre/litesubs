@@ -416,6 +416,33 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		},
 	},
 	{
+		path: "/webhooks/:id/rotate",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary:
+			"Rotate the endpoint's signing secret. The new secret is returned once; the old one keeps verifying for a bounded overlap (24h) so receivers can redeploy.",
+		response: {
+			id: "string",
+			signingSecret:
+				"string — the new raw secret, present only in this response",
+			overlapEndsAt: "string (ISO) — when the old secret stops verifying",
+		},
+	},
+	{
+		path: "/events/:eventId/redeliver",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary:
+			"Replay a recorded event to another endpoint of the same creator. Reuses the stored bytes and event id; a duplicate to the same endpoint is a no-op.",
+		response: {
+			eventId: "string",
+			delivered: "number — 0 or 1",
+			failed: "number — 0 or 1",
+			alreadyDelivered:
+				"boolean — true when this endpoint already had the event",
+		},
+	},
+	{
 		path: "/deliveries",
 		method: "GET",
 		scopes: ["webhooks:manage"],
@@ -484,6 +511,11 @@ export const KNOWN_GAPS = [
 		id: "versioning",
 		statement:
 			"The surface is /api/v1 with no per-request version negotiation. Compatibility rules: additive fields are minor; removing or renaming a field or changing a status code is breaking and requires a version bump and a new artifact tag.",
+	},
+	{
+		id: "webhook-delivery-model",
+		statement:
+			"Outgoing webhook delivery is inline at the business write, with every attempt recorded and manual retry only. There is deliberately no scheduler or automatic retry (lib/services/webhooks.ts design rules); a failed delivery stays in status 'failed' and is re-sent from the dashboard or POST /webhooks/:id/test. T071 added the versioned envelope (schemaVersion), secret rotation with a 24h overlap, and event replay (POST /events/:eventId/redeliver).",
 	},
 ] as const;
 
