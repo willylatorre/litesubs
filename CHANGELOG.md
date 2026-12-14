@@ -12,6 +12,27 @@ All notable changes to this project will be documented in this file.
 > one that no longer holds says so inline. The live contract is
 > `docs/REFOCUS.md`.
 
+### Added
+- **Scoped headless credentials, proved at the HTTP boundary (T067/LS003).**
+  The credential model itself shipped earlier (hashed `apikey` rows, per-key
+  scopes via `x-api-key`, expiry, revoke, rate windows, one-time raw-key
+  display); what was missing was proof that the whole contract holds through
+  the real `/api/v1` handler. `lib/credentials.integration.test.ts` now pins
+  it: absent/garbage credentials 401; a read-scoped key reads plans and is
+  refused `403 INSUFFICIENT_SCOPE` on writes with nothing persisted; a
+  consume-only key spends credits but cannot read plans; one creator's key
+  cannot read or list another's tenant; an expired key is refused and its row
+  deleted; a revoked key stops working immediately; rotation is
+  revoke-then-create; the per-key window counter stops at its max; and no raw
+  key ever appears in a stored or listed row — the column holds the SHA-256
+  digest. Mutation-checked: disabling verification in `apiKeyPrincipal` fails
+  exactly the six denial cases. **Known gap recorded, not fixed:** a per-key
+  rate refusal reaches the caller as `401` because `apiKeyPrincipal` collapses
+  every verification failure, discarding the plugin's `RATE_LIMITED` +
+  `tryAgainIn`; T124's domain limits on the money paths do answer
+  `429` + `Retry-After`. The transport-shape fix is a follow-up. Lifecycle
+  documented in `docs/INTEGRATION.md`.
+
 ### Changed
 - **Create-plan dialog**: the terms section had three unrelated vertical rhythms —
   a `py-4` wrapper, ad-hoc gaps, and a footer flush against the last field — so

@@ -58,6 +58,36 @@ That restriction is gone. A key stores `{ resource: [action] }`, and
 - `mintIntegrationKey` deliberately omits `webhooks:manage`: a delegated key must
   not choose where a tenant's data is sent.
 
+## The credential lifecycle (T067)
+
+What a key is, and every operation on it, proved at the HTTP boundary by
+`lib/credentials.integration.test.ts`:
+
+- **Creation** (Developers → API keys, or `POST /api/v1/integrationkeys` for a
+  connected platform) shows the raw key **once**. It is stored as a SHA-256
+  digest; the list endpoint and every later read return metadata only. Dashboard
+  keys default to `credits:consume` alone; a platform-minted key holds the
+  delegated scopes its caller was granted.
+- **Use.** Send it as `x-api-key`. Scopes come from the stored key, never from
+  the request. A read-scoped key (`plans:read`) is refused `plans:write` with
+  `403 INSUFFICIENT_SCOPE` and writes nothing; a consume-only key is refused
+  plan reads. One creator's key can neither read nor list another creator's
+  tenant.
+- **Expiry.** A key may carry an expiry; verification of an expired key is
+  refused with `401` and the row is deleted by the verifier.
+- **Revoke.** Disabling the key (`enabled = false`, or delete) refuses the next
+  verification with `401` immediately.
+- **Rotation** is revoke-then-create: a key's hash cannot be re-read, so there
+  is no in-place "new secret, same key". Mint the replacement with the same
+  scopes, verify it works, revoke the old one.
+- **Rate limits.** Two layers: a transport ceiling against key stuffing
+  (1000/min, `lib/auth.ts`) and a per-key window (`rate_limit_*` columns).
+  **Known gap:** a per-key rate refusal reaches the caller as `401`, because
+  `apiKeyPrincipal` collapses every verification failure; the plugin's own
+  `RATE_LIMITED` + `tryAgainIn` is discarded. T124's domain limits on the money
+  paths do answer `429` + `Retry-After`. Fixing the transport shape is a
+  follow-up, not part of T067.
+
 ## Gap B — there is no "create my customer" endpoint
 
 `enrollCustomer` with an unknown email creates an **invite**; the learner must
