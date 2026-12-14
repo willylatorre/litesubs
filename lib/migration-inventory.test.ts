@@ -107,6 +107,9 @@ test("the snapshot gap is exactly the documented set", () => {
 		// T071 added a hand-written column migration, hand-written for the same
 		// reason: `generate` is unusable until the snapshots are repaired.
 		"0027_webhook_secret_rotation",
+		// T076 added a hand-written table migration (disputes), hand-written for
+		// the same reason.
+		"0028_disputes",
 	]);
 });
 
