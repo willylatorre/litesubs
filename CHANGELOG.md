@@ -13,6 +13,27 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **The trusted business projection, proved at the read surface (T078/LS014).**
+  The read APIs already existed and the transaction view's Stripe-identifier
+  exclusion was already proved; what the acceptance named and did not exist was
+  two-creator isolation **through the read APIs**, an **external customer id
+  distinct from the learner's account id** (D019: the customer is a commerce
+  counterparty, never a Plannerie user), and an **`asOf`** on balance reads. New
+  `externalCustomerId(creator, learner)` derives a stable, opaque `cus_ext_…`
+  reference per (creator, learner) — not the account id, not reversible to it,
+  and not correlating across creators — exposed as `externalId` on
+  `GET /customers` and `GET /customers/:id`. Balance reads now carry `asOf`: the
+  read instant, stated honestly (the balance is derived at read, so `asOf` does
+  not imply a cache that does not exist). New
+  `lib/business-projection.integration.test.ts` (8 cases) drives the real
+  `/api/v1` handler with two creators' machine credentials: two-creator isolation
+  in lists and by id, the external-id contract (distinct, stable, per-creator),
+  `asOf` presence, response privacy (no tokens, no internal Stripe identifiers,
+  no secrets, no excess PII), and consumed-credits-remain-LS-truth.
+  **Mutation-checked:** removing the creator filter from the customer list fails
+  exactly the isolation case. The contract artifact documents `externalId`/`asOf`
+  and a `business-projection` known-gap entry (booking status is not projected —
+  booking lives in Plannerie, REFOCUS). No live Stripe call.
 - **Dispute handling and the concurrent-duplicate proof (T076/LS012).** The
   refund half already shipped and is well-guarded (`applyPaymentRefund`:
   idempotent on (account, refund id), revokes only the refunded purchase's

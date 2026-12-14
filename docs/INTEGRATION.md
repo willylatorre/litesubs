@@ -224,6 +224,37 @@ per the rules above):
   purchase integration suite, which is re-run to prove the dashboard path is
   unchanged.
 
+## The business projection (T078/LS014)
+
+The read APIs (`GET /plans`, `/customers`, `/customers/:id`, `/transactions`,
+`/invites`, `/me`) are the trusted projection a platform reads. What they
+guarantee, proved by `lib/business-projection.integration.test.ts`:
+
+- **Two-creator isolation through the read surface.** A credential reads only
+  its own creator's plans and customers — in lists and by id. Another creator's
+  customer by id is refused (403/404), never silently empty.
+- **An external customer id, distinct from the learner's account id.**
+  `GET /customers` and `GET /customers/:id` carry `externalId`: a stable, opaque
+  per-(creator, learner) reference (`cus_ext_…`) a platform stores instead of the
+  account id, which doubles as the learner's login identity (D019: the customer
+  is a commerce counterparty, never a Plannerie user). The same learner is a
+  different customer to a different creator, and the ids do not correlate.
+- **`asOf` on balance reads.** The instant the balance was computed. The balance
+  is derived at read, so `asOf` is the read instant — it lets a consumer judge
+  the staleness of a value it cached, without implying a cache that does not
+  exist.
+- **Response privacy.** No OAuth/Stripe tokens, no internal Stripe identifiers
+  (the connected account id, Checkout session, application fee), no secrets, no
+  excess PII beyond the name/email the commerce flow requires. The transaction
+  view's Stripe-identifier exclusion is proved separately in
+  `lib/integration-contract.integration.test.ts`.
+- **Consumed credits remain LS truth.** The read balance reflects the grants
+  (the source of truth, T066), not a stale enrollment cache.
+
+**Booking status is not part of the projection.** Booking lives in Plannerie
+(REFOCUS); liteSubs has no booking surface to project, and inventing one would
+rebuild the deleted feature.
+
 ## Where bookings hook in
 
 Plannerie owns scheduling (T200). The join is one call each way:
