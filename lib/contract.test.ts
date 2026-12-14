@@ -169,10 +169,10 @@ test("the artifact states its known gaps instead of hiding them", async () => {
 	const gaps = artifact["x-known-gaps"] as { id: string; statement: string }[];
 	const ids = gaps.map((gap) => gap.id);
 	assert.deepEqual([...ids].sort(), KNOWN_GAPS.map((gap) => gap.id).sort());
-	// The three behaviors a consumer would otherwise discover by accident.
+	// The behaviors a consumer would otherwise discover by accident.
 	assert.ok(
-		ids.includes("rate-limit-status"),
-		"the 401-vs-429 gap must be stated",
+		ids.includes("credential-failure-shapes"),
+		"the credential failure shapes (and why revoked stays indistinguishable) must be stated",
 	);
 	assert.ok(
 		ids.includes("pagination"),

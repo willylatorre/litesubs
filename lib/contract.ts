@@ -40,7 +40,7 @@ export const ERROR_CODES = {
 	UNAUTHORIZED: {
 		status: 401,
 		meaning:
-			"Missing, invalid, expired, revoked or rate-limited credential. A machine key that exhausts its per-key window also lands here until the T067 follow-up maps it to 429.",
+			"A missing or malformed credential, or an OAuth failure that carries no more specific code. Key-verification failures use the credential codes below (T280), not this one.",
 	},
 	FORBIDDEN: {
 		status: 403,
@@ -151,20 +151,21 @@ export const ERROR_CODES = {
 	RATE_LIMITED: {
 		status: 429,
 		meaning:
-			"A domain budget (T124) or the transport key window is exhausted. On money paths: 429 with Retry-After. See the note on UNAUTHORIZED for the per-key-window exception.",
+			"A domain budget (T124) or a key's per-request window is exhausted. Always answers 429 with Retry-After when the delay is known (T280 mapped the per-key window here; it previously surfaced as 401).",
 	},
-	// Plugin-surfaced credential codes (better-auth api-key plugin, via verifyApiKey)
+	// Credential-verification failures (T280). The better-auth api-key plugin
+	// distinguishes more states than the surface exposes: a revoked key is
+	// reported as INVALID_API_KEY on purpose, because telling "revoked" from
+	// "never issued" would confirm a key was once minted (an enumeration oracle).
 	INVALID_API_KEY: {
 		status: 401,
-		meaning: "The key does not match any stored hash.",
-	},
-	KEY_DISABLED: {
-		status: 401,
-		meaning: "The key was revoked (enabled = false).",
+		meaning:
+			"The key is not usable: unknown, malformed, or revoked. Revoked and unknown are deliberately indistinguishable.",
 	},
 	KEY_EXPIRED: {
 		status: 401,
-		meaning: "The key passed its expiry; the verifier deletes the row.",
+		meaning:
+			"The key passed its expiry; the verifier deletes the row. The caller can replace it.",
 	},
 } as const;
 
@@ -558,9 +559,9 @@ export const ENDPOINTS: readonly Endpoint[] = [
 /** Known gaps the artifact must state rather than hide (T067/T068 findings). */
 export const KNOWN_GAPS = [
 	{
-		id: "rate-limit-status",
+		id: "credential-failure-shapes",
 		statement:
-			"A per-key rate-window refusal currently surfaces as 401, not 429, because apiKeyPrincipal collapses every credential-verification failure. Money-path domain limits (T124) do answer 429 with Retry-After. Fix tracked as a T067 follow-up.",
+			"Resolved by T280: a per-key rate-window refusal now answers 429 with Retry-After, and an expired key reports KEY_EXPIRED. A revoked key is still reported as INVALID_API_KEY rather than a distinct code, deliberately — distinguishing it from an unknown key would confirm a key was once minted. The plugin surfaces more states than the API exposes, and that gap is intentional.",
 	},
 	{
 		id: "pagination",

@@ -299,9 +299,18 @@ test("scoped API keys gate the /api/v1 surface", {
 				const second = await call("GET", ["plans"], limited.key);
 				assert.equal(second.status, 200);
 				// The refusal itself: the window is exhausted, so the next verify
-				// must fail. What it must NOT be is a success — the limit is real.
+				// must fail — and T280 makes it fail *honestly*: 429 with
+				// Retry-After, so a well-behaved client backs off instead of
+				// retrying a key it wrongly reads as invalid. (Before T280 this
+				// was a generic 401, which is what the old assertion pinned.)
 				const third = await call("GET", ["plans"], limited.key);
-				assert.equal(third.status, 401, `third call returned ${third.status}`);
+				assert.equal(third.status, 429, `third call returned ${third.status}`);
+				assert.ok(
+					third.headers.get("Retry-After"),
+					"a per-key rate refusal must carry Retry-After",
+				);
+				const body = (await third.json()) as { code?: string };
+				assert.equal(body.code, "RATE_LIMITED");
 				const limitedRow = await db.query.apikey.findFirst({
 					where: eq(apikey.id, limited.id),
 				});
@@ -310,13 +319,28 @@ test("scoped API keys gate the /api/v1 surface", {
 					2,
 					"the counter must stop at the max",
 				);
-				// KNOWN GAP, pinned rather than fixed here: the plugin raises
-				// `RATE_LIMITED` (with `tryAgainIn`), but `apiKeyPrincipal`
-				// collapses every verification failure into a generic 401, so a
-				// rate-limited caller cannot see 429 + Retry-After on this
-				// surface. T124's domain rate limits do answer 429 with
-				// Retry-After on the money paths. Filing the transport-shape fix
-				// as a follow-up instead of widening this task's scope.
+			},
+		);
+
+		await t.test(
+			"a revoked key is indistinguishable from an unknown one",
+			async () => {
+				// The enumeration oracle (T280): a revoked key must not read
+				// differently from a key that never existed, or a caller could
+				// learn which keys were once minted.
+				const doomed = await mintKey("Oracle probe");
+				await db
+					.update(apikey)
+					.set({ enabled: false })
+					.where(eq(apikey.id, doomed.id));
+				const revoked = await call("GET", ["plans"], doomed.key);
+				const unknown = await call("GET", ["plans"], "ls_never_existed");
+				assert.equal(revoked.status, unknown.status);
+				const revokedBody = (await revoked.json()) as { code?: string };
+				const unknownBody = (await unknown.json()) as { code?: string };
+				assert.equal(revokedBody.code, unknownBody.code);
+				assert.equal(revoked.status, 401);
+				assert.equal(revokedBody.code, "INVALID_API_KEY");
 			},
 		);
 
