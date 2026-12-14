@@ -1,0 +1,507 @@
+import { createHash } from "node:crypto";
+import type { z } from "zod";
+import {
+	createInviteSchema,
+	createPlanSchema,
+	updatePlanSchema,
+} from "@/lib/schemas";
+import { creditInput } from "@/lib/services/credits";
+import { enrollmentInput } from "@/lib/services/enroll";
+import { createCustomerSchema } from "@/lib/services/provisioning";
+import { endpointInput, updateEndpointInput } from "@/lib/services/webhooks";
+
+/**
+ * T068/LS004: the versioned service contract for `/api/v1`.
+ *
+ * This module is the single description of what the REST surface offers. It is
+ * built from the schemas the services already parse with (imported, never
+ * copied) plus explicit descriptors for the response shapes those services
+ * return. `scripts/emit-contract.mts` turns it into `contract/openapi.json`,
+ * fixtures and checksums; `lib/contract.test.ts` proves the artifact stays
+ * truthful. Nothing here may add business rules: if the contract and a service
+ * disagree, the service wins and the contract is wrong.
+ */
+
+export const CONTRACT_VERSION = "v1";
+export const API_BASE = "/api/v1";
+
+/**
+ * Every machine error code the services raise, with the HTTP status it leaves
+ * the surface with. Pinned by `lib/contract.test.ts` against a grep of the
+ * service sources, so an invented or retired code fails the build.
+ *
+ * `RATE_LIMITED` carries a deliberate honesty note: on the money paths (T124)
+ * it is a real 429 with `Retry-After`; for the per-key transport window it
+ * currently surfaces as 401 because `apiKeyPrincipal` collapses verification
+ * failures (T067 follow-up). The contract describes the behavior that exists.
+ */
+export const ERROR_CODES = {
+	// AuthN / AuthZ
+	UNAUTHORIZED: {
+		status: 401,
+		meaning:
+			"Missing, invalid, expired, revoked or rate-limited credential. A machine key that exhausts its per-key window also lands here until the T067 follow-up maps it to 429.",
+	},
+	FORBIDDEN: {
+		status: 403,
+		meaning:
+			"Authenticated but not allowed for this action (e.g. an OAuth token attempting credits:consume, or an untrusted origin).",
+	},
+	INSUFFICIENT_SCOPE: {
+		status: 403,
+		meaning:
+			"The credential lacks the scope this operation requires. Scopes come from the stored key, never the request.",
+	},
+	// Input / conflicts
+	INVALID_INPUT: {
+		status: 400,
+		meaning:
+			"Body failed schema validation, or a field is semantically invalid (e.g. expires_at not ISO-8601).",
+	},
+	NOT_FOUND: {
+		status: 404,
+		meaning:
+			"No such record for this creator. Also returned for another tenant's records: 404 rather than 403 is deliberate, to avoid an enumeration oracle.",
+	},
+	AMBIGUOUS: {
+		status: 400,
+		meaning: "More than one record matches the identifier; use the id.",
+	},
+	IDEMPOTENCY_REQUIRED: {
+		status: 400,
+		meaning: "credits/consume requires a stable idempotency_key.",
+	},
+	IDEMPOTENCY_CONFLICT: {
+		status: 409,
+		meaning:
+			"The idempotency key was already used with different inputs (customer, plan, amount, type or reason differ).",
+	},
+	ENDPOINT_EXISTS: {
+		status: 409,
+		meaning: "A webhook endpoint already exists for this URL.",
+	},
+	KEY_EXISTS: {
+		status: 409,
+		meaning:
+			"An integration key already exists for this connection; reuse or revoke it first.",
+	},
+	INSUFFICIENT_CREDITS: {
+		status: 409,
+		meaning:
+			"The customer's balance cannot cover the debit. Balances never go negative.",
+	},
+	INVALID_INVOICE: {
+		status: 400,
+		meaning: "The invoice reference is not usable for this enrollment.",
+	},
+	INVALID_REFUND: {
+		status: 400,
+		meaning: "The refund request does not match a compensable effect.",
+	},
+	NOT_CONNECTED: {
+		status: 409,
+		meaning:
+			"The creator's Stripe Connect account is not connected/eligible for this operation.",
+	},
+	DEAUTHORIZE_FAILED: {
+		status: 502,
+		meaning: "The provider refused to deauthorize.",
+	},
+	RATE_LIMITED: {
+		status: 429,
+		meaning:
+			"A domain budget (T124) or the transport key window is exhausted. On money paths: 429 with Retry-After. See the note on UNAUTHORIZED for the per-key-window exception.",
+	},
+	// Plugin-surfaced credential codes (better-auth api-key plugin, via verifyApiKey)
+	INVALID_API_KEY: {
+		status: 401,
+		meaning: "The key does not match any stored hash.",
+	},
+	KEY_DISABLED: {
+		status: 401,
+		meaning: "The key was revoked (enabled = false).",
+	},
+	KEY_EXPIRED: {
+		status: 401,
+		meaning: "The key passed its expiry; the verifier deletes the row.",
+	},
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+/** Scopes a credential may hold (lib/services/principal.ts CREATOR_SCOPES + credits:consume). */
+export const SCOPES = [
+	"plans:read",
+	"plans:write",
+	"customers:read",
+	"customers:write",
+	"billing:read",
+	"webhooks:manage",
+	"credits:consume",
+] as const;
+
+export type Endpoint = {
+	/** REST path relative to the API base; `:id` is a path parameter. */
+	path: string;
+	method: "GET" | "POST" | "PATCH" | "DELETE";
+	/** Scopes the owning service enforces via requireScope. */
+	scopes: readonly string[];
+	summary: string;
+	/** Zod input schema for mutations, when the service parses one. */
+	input?: z.ZodType;
+	/** Response field descriptors, in the order the service returns them. */
+	response: Record<string, string>;
+	/** Operations that require or accept an idempotency key. */
+	idempotency?: {
+		required: boolean;
+		keyField: string;
+		/** Fields compared for same-key replays, in the service's order. */
+		fingerprint: readonly string[];
+		note: string;
+	};
+};
+
+/**
+ * The endpoint table. Groups and methods mirror the `case "METHOD group"` arms
+ * of `app/api/v1/[...resource]/route.ts`; `lib/contract.test.ts` proves the two
+ * cannot drift silently.
+ */
+export const ENDPOINTS: readonly Endpoint[] = [
+	{
+		path: "/me",
+		method: "GET",
+		scopes: ["any authenticated principal with a creator"],
+		summary:
+			"The credential's creator identity, tier and the credential's own scopes.",
+		response: {
+			creatorId: "string — the creator this credential acts for",
+			name: "string | null",
+			tier: "string — 'free' | 'premium'",
+			scopes: "string[] — the scopes this credential holds",
+		},
+	},
+	{
+		path: "/plans",
+		method: "GET",
+		scopes: ["plans:read"],
+		summary:
+			"List the creator's plans (offset pagination: limit 1–100 default 50, offset ≥ 0).",
+		input: undefined,
+		response: {
+			"(array)":
+				"Plan[] — id, name, description, createdAt, updatedAt, terms, isDraft",
+		},
+	},
+	{
+		path: "/plans",
+		method: "POST",
+		scopes: ["plans:write"],
+		summary: "Create a plan (draft until published).",
+		input: createPlanSchema,
+		response: {
+			id: "string",
+			name: "string",
+			description: "string | null",
+			terms: "PlanTerms | null",
+			isDraft: "boolean — true",
+			createdAt: "string (ISO)",
+			updatedAt: "string (ISO)",
+		},
+	},
+	{
+		path: "/plans/:id",
+		method: "GET",
+		scopes: ["plans:read"],
+		summary: "Read one plan by id or unique name, with its enrollment count.",
+		response: {
+			"(plan fields)": "as /plans GET",
+			enrollmentCount: "number",
+		},
+	},
+	{
+		path: "/plans/:id",
+		method: "PATCH",
+		scopes: ["plans:write"],
+		summary: "Update name/description/terms (at least one field).",
+		input: updatePlanSchema,
+		response: { "(plan fields)": "as /plans GET, updated" },
+	},
+	{
+		path: "/plans/:id/publish",
+		method: "POST",
+		scopes: ["plans:write"],
+		summary: "Publish the draft offer (provisions Stripe product/price).",
+		response: {
+			"(publish result)": "Plan + published terms; see lib/services/publish.ts",
+		},
+	},
+	{
+		path: "/plans/:id/unpublish",
+		method: "POST",
+		scopes: ["plans:write"],
+		summary: "Stop new sales of a published plan.",
+		response: { "(unpublish result)": "see lib/services/publish.ts" },
+	},
+	{
+		path: "/customers",
+		method: "GET",
+		scopes: ["customers:read"],
+		summary:
+			"Enrolled customers with per-plan balances and money paid (offset pagination).",
+		response: {
+			"(array)":
+				"CustomerView[] — id, userId, user, credits, money, enrollments",
+		},
+	},
+	{
+		path: "/customers/:id",
+		method: "GET",
+		scopes: ["customers:read"],
+		summary: "One customer's balances and money by currency.",
+		response: {
+			customer: "CustomerView",
+			money:
+				"Record<currency, amount> — confirmed money this customer paid this creator",
+			enrollments: "Enrollment[] with computed credits and billingSubscription",
+		},
+	},
+	{
+		path: "/customers",
+		method: "POST",
+		scopes: ["customers:write"],
+		summary:
+			"Provision an unclaimed customer account (idempotent per (creator, email)); optionally enroll on a plan immediately.",
+		input: createCustomerSchema,
+		response: {
+			customerId: "string",
+			email: "string",
+			created: "boolean — false when the account already existed",
+			enrollment: " Enrollment | null — present when `plan` was named",
+		},
+		idempotency: {
+			required: false,
+			keyField: "(none — natural key is (creator, email))",
+			fingerprint: [],
+			note: "Idempotent by natural key, not by request key: a retry returns the same customer with created=false.",
+		},
+	},
+	{
+		path: "/enrollments",
+		method: "POST",
+		scopes: ["customers:write"],
+		summary:
+			"Enroll a customer on a plan (invoice checkout link, or comp grant).",
+		input: enrollmentInput,
+		response: {
+			"(enrollment result)":
+				"invite or enrollment with checkout link; see lib/services/enroll.ts",
+		},
+	},
+	{
+		path: "/transactions",
+		method: "GET",
+		scopes: ["customers:read"],
+		summary: "Transaction history (offset pagination).",
+		response: {
+			"(array)":
+				"Transaction[] — see lib/services/customers.ts listTransactions",
+		},
+	},
+	{
+		path: "/invites",
+		method: "GET",
+		scopes: ["customers:read"],
+		summary: "List invites (offset pagination).",
+		response: {
+			"(array)": "Invite[] — see lib/services/enroll.ts listInvites",
+		},
+	},
+	{
+		path: "/invites",
+		method: "POST",
+		scopes: ["customers:write"],
+		summary: "Create an enrollment invite.",
+		input: createInviteSchema,
+		response: {
+			"(invite)": "Invite with token; see lib/services/enroll.ts createInvite",
+		},
+	},
+	{
+		path: "/credits/consume",
+		method: "POST",
+		scopes: ["credits:consume"],
+		summary:
+			"Debit a customer's balance for one lesson. Requires an idempotency key; replays return the original receipt.",
+		input: creditInput,
+		response: {
+			transactionId: "string",
+			before: "number — balance before the debit",
+			after: "number — balance after",
+			expiresAt:
+				"string | null — expiry of the grant this debit consumed (replays)",
+			dryRun: "boolean",
+			replayed: "boolean — true when this key was seen before",
+			allocations: "Allocation[] — grantId, amount",
+		},
+		idempotency: {
+			required: true,
+			keyField: "idempotency_key",
+			fingerprint: ["userId", "planId", "amount", "type", "description"],
+			note: "Same key + same inputs returns the original result (replayed: true). Same key + different inputs is 409 IDEMPOTENCY_CONFLICT. Enforced by an advisory lock on (creator, key) and a unique partial index on transactions.",
+		},
+	},
+	{
+		path: "/credits/grant",
+		method: "POST",
+		scopes: ["customers:write"],
+		summary:
+			"Grant credits (comp/adjustment). Not idempotency-keyed at this surface; purchase grants are keyed by the ledger's source-transaction uniqueness (T066).",
+		input: creditInput,
+		response: {
+			transactionId: "string",
+			before: "number",
+			after: "number",
+			expiresAt: "string | null",
+			dryRun: "boolean",
+			replayed: "boolean",
+			allocations: "Allocation[]",
+		},
+	},
+	{
+		path: "/webhooks",
+		method: "GET",
+		scopes: ["webhooks:manage"],
+		summary: "List webhook endpoints (signing secrets never returned).",
+		response: {
+			"(array)":
+				"EndpointView[] — id, name, url, events, active, createdAt, updatedAt",
+		},
+	},
+	{
+		path: "/webhooks",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary:
+			"Create a webhook endpoint. The signing secret is returned exactly once.",
+		input: endpointInput,
+		response: {
+			"(EndpointView fields)": "as GET /webhooks",
+			signingSecret: "string — shown once, never retrievable again",
+		},
+	},
+	{
+		path: "/webhooks/:id",
+		method: "PATCH",
+		scopes: ["webhooks:manage"],
+		summary: "Update an endpoint (name/url/events/active).",
+		input: updateEndpointInput,
+		response: { "(EndpointView)": "as GET /webhooks" },
+	},
+	{
+		path: "/webhooks/:id",
+		method: "DELETE",
+		scopes: ["webhooks:manage"],
+		summary: "Delete an endpoint.",
+		response: {
+			"(delete result)": "see lib/services/webhooks.ts deleteEndpoint",
+		},
+	},
+	{
+		path: "/webhooks/:id/test",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary: "Send a test event to an endpoint.",
+		response: {
+			"(delivery result)": "see lib/services/webhooks.ts sendTestEvent",
+		},
+	},
+	{
+		path: "/deliveries",
+		method: "GET",
+		scopes: ["webhooks:manage"],
+		summary: "Delivery history (offset pagination).",
+		response: {
+			"(array)": "Delivery[] — see lib/services/webhooks.ts listDeliveries",
+		},
+	},
+	{
+		path: "/deliveries/:id/retry",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary: "Retry a failed delivery.",
+		response: { "(delivery)": "see lib/services/webhooks.ts retryDelivery" },
+	},
+	{
+		path: "/integrationkeys",
+		method: "GET",
+		scopes: ["OAuth connection only"],
+		summary:
+			"List the integration keys this connection minted (metadata only, no secrets).",
+		response: {
+			"(array)": "{ id, name, start, createdAt } — minted keys only",
+		},
+	},
+	{
+		path: "/integrationkeys",
+		method: "POST",
+		scopes: ["OAuth connection only"],
+		summary:
+			"Mint a consume-scoped key for the caller's own creator. Raw key returned once. Premium-gated.",
+		response: {
+			id: "string",
+			name: "string",
+			key: "string — the raw key, present only in this response",
+		},
+	},
+	{
+		path: "/integrationkeys/:id",
+		method: "DELETE",
+		scopes: ["OAuth connection only"],
+		summary:
+			"Revoke a key this connection minted (matched on creator and ownership marker).",
+		response: { id: "string", revoked: "boolean — true" },
+	},
+];
+
+/** Known gaps the artifact must state rather than hide (T067/T068 findings). */
+export const KNOWN_GAPS = [
+	{
+		id: "rate-limit-status",
+		statement:
+			"A per-key rate-window refusal currently surfaces as 401, not 429, because apiKeyPrincipal collapses every credential-verification failure. Money-path domain limits (T124) do answer 429 with Retry-After. Fix tracked as a T067 follow-up.",
+	},
+	{
+		id: "pagination",
+		statement:
+			"List endpoints paginate with limit/offset (limit 1–100, default 50). Cursor pagination is proposed in the target contract (LITESUBS.md §3) but not implemented; changing it is a compatibility event owned by T070/T080.",
+	},
+	{
+		id: "idempotency-coverage",
+		statement:
+			"Request idempotency keys exist only on POST /credits/consume. Other mutations are either naturally idempotent (POST /customers by (creator, email)) or not keyed (enrollments, invites, webhooks, plans). Extending keys is a behavior change with its own owner.",
+	},
+	{
+		id: "versioning",
+		statement:
+			"The surface is /api/v1 with no per-request version negotiation. Compatibility rules: additive fields are minor; removing or renaming a field or changing a status code is breaking and requires a version bump and a new artifact tag.",
+	},
+] as const;
+
+/** Deterministic serialization: stable key order, two-space indent, trailing newline. */
+export function stableStringify(value: unknown): string {
+	const canonical = (input: unknown): unknown => {
+		if (Array.isArray(input)) return input.map(canonical);
+		if (input && typeof input === "object") {
+			const out: Record<string, unknown> = {};
+			for (const key of Object.keys(input as Record<string, unknown>).sort())
+				out[key] = canonical((input as Record<string, unknown>)[key]);
+			return out;
+		}
+		return input;
+	};
+	return `${JSON.stringify(canonical(value), null, 2)}\n`;
+}
+
+export function sha256(content: string): string {
+	return createHash("sha256").update(content).digest("hex");
+}

@@ -1,0 +1,311 @@
+{
+  "delete_integrationkeys_by_id": {
+    "method": "DELETE",
+    "path": "/api/v1/integrationkeys/:id",
+    "responseFields": {
+      "id": "string",
+      "revoked": "boolean — true"
+    },
+    "scopes": [
+      "OAuth connection only"
+    ]
+  },
+  "delete_webhooks_by_id": {
+    "method": "DELETE",
+    "path": "/api/v1/webhooks/:id",
+    "responseFields": {
+      "(delete result)": "see lib/services/webhooks.ts deleteEndpoint"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "get_customers": {
+    "method": "GET",
+    "path": "/api/v1/customers",
+    "responseFields": {
+      "(array)": "CustomerView[] — id, userId, user, credits, money, enrollments"
+    },
+    "scopes": [
+      "customers:read"
+    ]
+  },
+  "get_customers_by_id": {
+    "method": "GET",
+    "path": "/api/v1/customers/:id",
+    "responseFields": {
+      "customer": "CustomerView",
+      "enrollments": "Enrollment[] with computed credits and billingSubscription",
+      "money": "Record<currency, amount> — confirmed money this customer paid this creator"
+    },
+    "scopes": [
+      "customers:read"
+    ]
+  },
+  "get_deliveries": {
+    "method": "GET",
+    "path": "/api/v1/deliveries",
+    "responseFields": {
+      "(array)": "Delivery[] — see lib/services/webhooks.ts listDeliveries"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "get_integrationkeys": {
+    "method": "GET",
+    "path": "/api/v1/integrationkeys",
+    "responseFields": {
+      "(array)": "{ id, name, start, createdAt } — minted keys only"
+    },
+    "scopes": [
+      "OAuth connection only"
+    ]
+  },
+  "get_invites": {
+    "method": "GET",
+    "path": "/api/v1/invites",
+    "responseFields": {
+      "(array)": "Invite[] — see lib/services/enroll.ts listInvites"
+    },
+    "scopes": [
+      "customers:read"
+    ]
+  },
+  "get_me": {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "responseFields": {
+      "creatorId": "string — the creator this credential acts for",
+      "name": "string | null",
+      "scopes": "string[] — the scopes this credential holds",
+      "tier": "string — 'free' | 'premium'"
+    },
+    "scopes": [
+      "any authenticated principal with a creator"
+    ]
+  },
+  "get_plans": {
+    "method": "GET",
+    "path": "/api/v1/plans",
+    "responseFields": {
+      "(array)": "Plan[] — id, name, description, createdAt, updatedAt, terms, isDraft"
+    },
+    "scopes": [
+      "plans:read"
+    ]
+  },
+  "get_plans_by_id": {
+    "method": "GET",
+    "path": "/api/v1/plans/:id",
+    "responseFields": {
+      "(plan fields)": "as /plans GET",
+      "enrollmentCount": "number"
+    },
+    "scopes": [
+      "plans:read"
+    ]
+  },
+  "get_transactions": {
+    "method": "GET",
+    "path": "/api/v1/transactions",
+    "responseFields": {
+      "(array)": "Transaction[] — see lib/services/customers.ts listTransactions"
+    },
+    "scopes": [
+      "customers:read"
+    ]
+  },
+  "get_webhooks": {
+    "method": "GET",
+    "path": "/api/v1/webhooks",
+    "responseFields": {
+      "(array)": "EndpointView[] — id, name, url, events, active, createdAt, updatedAt"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "patch_plans_by_id": {
+    "method": "PATCH",
+    "path": "/api/v1/plans/:id",
+    "responseFields": {
+      "(plan fields)": "as /plans GET, updated"
+    },
+    "scopes": [
+      "plans:write"
+    ]
+  },
+  "patch_webhooks_by_id": {
+    "method": "PATCH",
+    "path": "/api/v1/webhooks/:id",
+    "responseFields": {
+      "(EndpointView)": "as GET /webhooks"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "post_credits_consume": {
+    "idempotency": {
+      "fingerprint": [
+        "userId",
+        "planId",
+        "amount",
+        "type",
+        "description"
+      ],
+      "keyField": "idempotency_key",
+      "note": "Same key + same inputs returns the original result (replayed: true). Same key + different inputs is 409 IDEMPOTENCY_CONFLICT. Enforced by an advisory lock on (creator, key) and a unique partial index on transactions.",
+      "required": true
+    },
+    "method": "POST",
+    "path": "/api/v1/credits/consume",
+    "responseFields": {
+      "after": "number — balance after",
+      "allocations": "Allocation[] — grantId, amount",
+      "before": "number — balance before the debit",
+      "dryRun": "boolean",
+      "expiresAt": "string | null — expiry of the grant this debit consumed (replays)",
+      "replayed": "boolean — true when this key was seen before",
+      "transactionId": "string"
+    },
+    "scopes": [
+      "credits:consume"
+    ]
+  },
+  "post_credits_grant": {
+    "method": "POST",
+    "path": "/api/v1/credits/grant",
+    "responseFields": {
+      "after": "number",
+      "allocations": "Allocation[]",
+      "before": "number",
+      "dryRun": "boolean",
+      "expiresAt": "string | null",
+      "replayed": "boolean",
+      "transactionId": "string"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
+  "post_customers": {
+    "idempotency": {
+      "fingerprint": [],
+      "keyField": "(none — natural key is (creator, email))",
+      "note": "Idempotent by natural key, not by request key: a retry returns the same customer with created=false.",
+      "required": false
+    },
+    "method": "POST",
+    "path": "/api/v1/customers",
+    "responseFields": {
+      "created": "boolean — false when the account already existed",
+      "customerId": "string",
+      "email": "string",
+      "enrollment": " Enrollment | null — present when `plan` was named"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
+  "post_deliveries_by_id_retry": {
+    "method": "POST",
+    "path": "/api/v1/deliveries/:id/retry",
+    "responseFields": {
+      "(delivery)": "see lib/services/webhooks.ts retryDelivery"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "post_enrollments": {
+    "method": "POST",
+    "path": "/api/v1/enrollments",
+    "responseFields": {
+      "(enrollment result)": "invite or enrollment with checkout link; see lib/services/enroll.ts"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
+  "post_integrationkeys": {
+    "method": "POST",
+    "path": "/api/v1/integrationkeys",
+    "responseFields": {
+      "id": "string",
+      "key": "string — the raw key, present only in this response",
+      "name": "string"
+    },
+    "scopes": [
+      "OAuth connection only"
+    ]
+  },
+  "post_invites": {
+    "method": "POST",
+    "path": "/api/v1/invites",
+    "responseFields": {
+      "(invite)": "Invite with token; see lib/services/enroll.ts createInvite"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
+  "post_plans": {
+    "method": "POST",
+    "path": "/api/v1/plans",
+    "responseFields": {
+      "createdAt": "string (ISO)",
+      "description": "string | null",
+      "id": "string",
+      "isDraft": "boolean — true",
+      "name": "string",
+      "terms": "PlanTerms | null",
+      "updatedAt": "string (ISO)"
+    },
+    "scopes": [
+      "plans:write"
+    ]
+  },
+  "post_plans_by_id_publish": {
+    "method": "POST",
+    "path": "/api/v1/plans/:id/publish",
+    "responseFields": {
+      "(publish result)": "Plan + published terms; see lib/services/publish.ts"
+    },
+    "scopes": [
+      "plans:write"
+    ]
+  },
+  "post_plans_by_id_unpublish": {
+    "method": "POST",
+    "path": "/api/v1/plans/:id/unpublish",
+    "responseFields": {
+      "(unpublish result)": "see lib/services/publish.ts"
+    },
+    "scopes": [
+      "plans:write"
+    ]
+  },
+  "post_webhooks": {
+    "method": "POST",
+    "path": "/api/v1/webhooks",
+    "responseFields": {
+      "(EndpointView fields)": "as GET /webhooks",
+      "signingSecret": "string — shown once, never retrievable again"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "post_webhooks_by_id_test": {
+    "method": "POST",
+    "path": "/api/v1/webhooks/:id/test",
+    "responseFields": {
+      "(delivery result)": "see lib/services/webhooks.ts sendTestEvent"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  }
+}

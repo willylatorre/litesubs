@@ -41,7 +41,7 @@ import { type Principal, requireScope, ServiceError } from "./principal";
  * a retried enable or a double-click cannot fork one learner into two.
  */
 
-const createCustomerSchema = z.object({
+export const createCustomerSchema = z.object({
 	email: z.email().max(320),
 	name: z.string().trim().min(1).max(200).optional(),
 	/**

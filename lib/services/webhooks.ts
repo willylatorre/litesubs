@@ -126,14 +126,14 @@ const deliveryUrl = z.string().trim().max(2000).refine(isDeliverableUrl, {
 	message: "Webhook URLs must use https:// (loopback may use http://)",
 });
 
-const endpointInput = z.object({
+export const endpointInput = z.object({
 	name: z.string().trim().min(1).max(120),
 	url: deliveryUrl,
 	events: z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1).max(2),
 });
 export type EndpointInput = z.infer<typeof endpointInput>;
 
-const updateInput = z.object({
+export const updateEndpointInput = z.object({
 	name: z.string().trim().min(1).max(120).optional(),
 	url: deliveryUrl.optional(),
 	events: z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1).max(2).optional(),
@@ -246,7 +246,7 @@ export async function updateEndpoint(
 	input: unknown,
 ) {
 	requireCreatorWrites(principal);
-	const data = updateInput.parse(input);
+	const data = updateEndpointInput.parse(input);
 	if (Object.keys(data).length === 0)
 		throw new ServiceError("INVALID_INPUT", "No changes supplied");
 	const [updated] = await db
