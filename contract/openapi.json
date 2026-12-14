@@ -1,0 +1,1631 @@
+{
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "description": "A scoped machine credential. Scopes come from the stored key, never the request.",
+        "in": "header",
+        "name": "x-api-key",
+        "type": "apiKey"
+      },
+      "bearerAuth": {
+        "description": "OAuth 2.1 access token (creators' connected clients).",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "cookieAuth": {
+        "description": "Creator browser session. Mutations additionally require a trusted Origin.",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Versioned contract for /api/v1. Additive field changes are minor; removing, renaming, or re-statusing a field is breaking and requires a version bump and a new artifact tag.",
+    "title": "liteSubs REST API",
+    "version": "v1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/credits/consume": {
+      "post": {
+        "operationId": "post_credits_consume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "amount": {
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "customer": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "expires_at": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "plan": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customer",
+                  "plan",
+                  "amount",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "after": {
+                      "description": "number — balance after",
+                      "type": "string"
+                    },
+                    "allocations": {
+                      "description": "Allocation[] — grantId, amount",
+                      "type": "string"
+                    },
+                    "before": {
+                      "description": "number — balance before the debit",
+                      "type": "string"
+                    },
+                    "dryRun": {
+                      "description": "boolean",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "description": "string | null — expiry of the grant this debit consumed (replays)",
+                      "type": "string"
+                    },
+                    "replayed": {
+                      "description": "boolean — true when this key was seen before",
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "description": "string",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Debit a customer's balance for one lesson. Requires an idempotency key; replays return the original receipt.",
+        "x-idempotency": {
+          "fingerprint": [
+            "userId",
+            "planId",
+            "amount",
+            "type",
+            "description"
+          ],
+          "keyField": "idempotency_key",
+          "note": "Same key + same inputs returns the original result (replayed: true). Same key + different inputs is 409 IDEMPOTENCY_CONFLICT. Enforced by an advisory lock on (creator, key) and a unique partial index on transactions.",
+          "required": true
+        }
+      }
+    },
+    "/api/v1/credits/grant": {
+      "post": {
+        "operationId": "post_credits_grant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "amount": {
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "customer": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "expires_at": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "plan": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customer",
+                  "plan",
+                  "amount",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "after": {
+                      "description": "number",
+                      "type": "string"
+                    },
+                    "allocations": {
+                      "description": "Allocation[]",
+                      "type": "string"
+                    },
+                    "before": {
+                      "description": "number",
+                      "type": "string"
+                    },
+                    "dryRun": {
+                      "description": "boolean",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "description": "string | null",
+                      "type": "string"
+                    },
+                    "replayed": {
+                      "description": "boolean",
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "description": "string",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Grant credits (comp/adjustment). Not idempotency-keyed at this surface; purchase grants are keyed by the ledger's source-transaction uniqueness (T066)."
+      }
+    },
+    "/api/v1/customers": {
+      "get": {
+        "operationId": "get_customers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "CustomerView[] — id, userId, user, credits, money, enrollments",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Enrolled customers with per-plan balances and money paid (offset pagination)."
+      },
+      "post": {
+        "operationId": "post_customers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "maxLength": 320,
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "plan": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "created": {
+                      "description": "boolean — false when the account already existed",
+                      "type": "string"
+                    },
+                    "customerId": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "email": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "enrollment": {
+                      "description": " Enrollment | null — present when `plan` was named",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Provision an unclaimed customer account (idempotent per (creator, email)); optionally enroll on a plan immediately.",
+        "x-idempotency": {
+          "fingerprint": [],
+          "keyField": "(none — natural key is (creator, email))",
+          "note": "Idempotent by natural key, not by request key: a retry returns the same customer with created=false.",
+          "required": false
+        }
+      }
+    },
+    "/api/v1/customers/{id}": {
+      "get": {
+        "operationId": "get_customers_ById",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "customer": {
+                      "description": "CustomerView",
+                      "type": "string"
+                    },
+                    "enrollments": {
+                      "description": "Enrollment[] with computed credits and billingSubscription",
+                      "type": "string"
+                    },
+                    "money": {
+                      "description": "Record<currency, amount> — confirmed money this customer paid this creator",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "One customer's balances and money by currency."
+      }
+    },
+    "/api/v1/deliveries": {
+      "get": {
+        "operationId": "get_deliveries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "Delivery[] — see lib/services/webhooks.ts listDeliveries",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Delivery history (offset pagination)."
+      }
+    },
+    "/api/v1/deliveries/{id}/retry": {
+      "post": {
+        "operationId": "post_deliveries_ById_retry",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(delivery)": {
+                      "description": "see lib/services/webhooks.ts retryDelivery",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Retry a failed delivery."
+      }
+    },
+    "/api/v1/enrollments": {
+      "post": {
+        "operationId": "post_enrollments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "customer": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "expires_at": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "mode": {
+                    "default": "invoice",
+                    "enum": [
+                      "invoice",
+                      "comp"
+                    ],
+                    "type": "string"
+                  },
+                  "plan": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "plan",
+                  "customer"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(enrollment result)": {
+                      "description": "invite or enrollment with checkout link; see lib/services/enroll.ts",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Enroll a customer on a plan (invoice checkout link, or comp grant)."
+      }
+    },
+    "/api/v1/integrationkeys": {
+      "get": {
+        "operationId": "get_integrationkeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "{ id, name, start, createdAt } — minted keys only",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List the integration keys this connection minted (metadata only, no secrets)."
+      },
+      "post": {
+        "operationId": "post_integrationkeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "id": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "string — the raw key, present only in this response",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "string",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Mint a consume-scoped key for the caller's own creator. Raw key returned once. Premium-gated."
+      }
+    },
+    "/api/v1/integrationkeys/{id}": {
+      "delete": {
+        "operationId": "delete_integrationkeys_ById",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "id": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "revoked": {
+                      "description": "boolean — true",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Revoke a key this connection minted (matched on creator and ownership marker)."
+      }
+    },
+    "/api/v1/invites": {
+      "get": {
+        "operationId": "get_invites",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "Invite[] — see lib/services/enroll.ts listInvites",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List invites (offset pagination)."
+      },
+      "post": {
+        "operationId": "post_invites",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "email": {
+                    "anyOf": [
+                      {
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                        "type": "string"
+                      },
+                      {
+                        "const": "",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "planId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(invite)": {
+                      "description": "Invite with token; see lib/services/enroll.ts createInvite",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Create an enrollment invite."
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "creatorId": {
+                      "description": "string — the creator this credential acts for",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "string | null",
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "description": "string[] — the scopes this credential holds",
+                      "type": "string"
+                    },
+                    "tier": {
+                      "description": "string — 'free' | 'premium'",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "The credential's creator identity, tier and the credential's own scopes."
+      }
+    },
+    "/api/v1/plans": {
+      "get": {
+        "operationId": "get_plans",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "Plan[] — id, name, description, createdAt, updatedAt, terms, isDraft",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List the creator's plans (offset pagination: limit 1–100 default 50, offset ≥ 0)."
+      },
+      "post": {
+        "operationId": "post_plans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "description": {
+                    "maxLength": 5000,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "terms": {
+                    "properties": {
+                      "billingMode": {
+                        "default": "one_time",
+                        "enum": [
+                          "one_time",
+                          "recurring"
+                        ],
+                        "type": "string"
+                      },
+                      "credits": {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "currency": {
+                        "default": "usd",
+                        "enum": [
+                          "usd",
+                          "eur"
+                        ],
+                        "type": "string"
+                      },
+                      "interval": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "month"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "price": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "price",
+                      "credits"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name",
+                  "terms"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "createdAt": {
+                      "description": "string (ISO)",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "string | null",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "isDraft": {
+                      "description": "boolean — true",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "terms": {
+                      "description": "PlanTerms | null",
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "description": "string (ISO)",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Create a plan (draft until published)."
+      }
+    },
+    "/api/v1/plans/{id}": {
+      "get": {
+        "operationId": "get_plans_ById",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(plan fields)": {
+                      "description": "as /plans GET",
+                      "type": "string"
+                    },
+                    "enrollmentCount": {
+                      "description": "number",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Read one plan by id or unique name, with its enrollment count."
+      },
+      "patch": {
+        "operationId": "patch_plans_ById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "terms": {
+                    "properties": {
+                      "billingMode": {
+                        "enum": [
+                          "one_time",
+                          "recurring"
+                        ],
+                        "type": "string"
+                      },
+                      "credits": {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "currency": {
+                        "enum": [
+                          "usd",
+                          "eur"
+                        ],
+                        "type": "string"
+                      },
+                      "interval": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "month"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "price": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(plan fields)": {
+                      "description": "as /plans GET, updated",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Update name/description/terms (at least one field)."
+      }
+    },
+    "/api/v1/plans/{id}/publish": {
+      "post": {
+        "operationId": "post_plans_ById_publish",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(publish result)": {
+                      "description": "Plan + published terms; see lib/services/publish.ts",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Publish the draft offer (provisions Stripe product/price)."
+      }
+    },
+    "/api/v1/plans/{id}/unpublish": {
+      "post": {
+        "operationId": "post_plans_ById_unpublish",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(unpublish result)": {
+                      "description": "see lib/services/publish.ts",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Stop new sales of a published plan."
+      }
+    },
+    "/api/v1/transactions": {
+      "get": {
+        "operationId": "get_transactions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "Transaction[] — see lib/services/customers.ts listTransactions",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Transaction history (offset pagination)."
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "operationId": "get_webhooks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(array)": {
+                      "description": "EndpointView[] — id, name, url, events, active, createdAt, updatedAt",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List webhook endpoints (signing secrets never returned)."
+      },
+      "post": {
+        "operationId": "post_webhooks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "events": {
+                    "items": {
+                      "enum": [
+                        "purchase.completed",
+                        "credits.changed"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "url": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "events"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(EndpointView fields)": {
+                      "description": "as GET /webhooks",
+                      "type": "string"
+                    },
+                    "signingSecret": {
+                      "description": "string — shown once, never retrievable again",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Create a webhook endpoint. The signing secret is returned exactly once."
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "delete": {
+        "operationId": "delete_webhooks_ById",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(delete result)": {
+                      "description": "see lib/services/webhooks.ts deleteEndpoint",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Delete an endpoint."
+      },
+      "patch": {
+        "operationId": "patch_webhooks_ById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "events": {
+                    "items": {
+                      "enum": [
+                        "purchase.completed",
+                        "credits.changed"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "url": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(EndpointView)": {
+                      "description": "as GET /webhooks",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Update an endpoint (name/url/events/active)."
+      }
+    },
+    "/api/v1/webhooks/{id}/test": {
+      "post": {
+        "operationId": "post_webhooks_ById_test",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "(delivery result)": {
+                      "description": "see lib/services/webhooks.ts sendTestEvent",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Send a test event to an endpoint."
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-error-codes": {
+    "AMBIGUOUS": {
+      "httpStatus": 400,
+      "meaning": "More than one record matches the identifier; use the id."
+    },
+    "DEAUTHORIZE_FAILED": {
+      "httpStatus": 502,
+      "meaning": "The provider refused to deauthorize."
+    },
+    "ENDPOINT_EXISTS": {
+      "httpStatus": 409,
+      "meaning": "A webhook endpoint already exists for this URL."
+    },
+    "FORBIDDEN": {
+      "httpStatus": 403,
+      "meaning": "Authenticated but not allowed for this action (e.g. an OAuth token attempting credits:consume, or an untrusted origin)."
+    },
+    "IDEMPOTENCY_CONFLICT": {
+      "httpStatus": 409,
+      "meaning": "The idempotency key was already used with different inputs (customer, plan, amount, type or reason differ)."
+    },
+    "IDEMPOTENCY_REQUIRED": {
+      "httpStatus": 400,
+      "meaning": "credits/consume requires a stable idempotency_key."
+    },
+    "INSUFFICIENT_CREDITS": {
+      "httpStatus": 409,
+      "meaning": "The customer's balance cannot cover the debit. Balances never go negative."
+    },
+    "INSUFFICIENT_SCOPE": {
+      "httpStatus": 403,
+      "meaning": "The credential lacks the scope this operation requires. Scopes come from the stored key, never the request."
+    },
+    "INVALID_API_KEY": {
+      "httpStatus": 401,
+      "meaning": "The key does not match any stored hash."
+    },
+    "INVALID_INPUT": {
+      "httpStatus": 400,
+      "meaning": "Body failed schema validation, or a field is semantically invalid (e.g. expires_at not ISO-8601)."
+    },
+    "INVALID_INVOICE": {
+      "httpStatus": 400,
+      "meaning": "The invoice reference is not usable for this enrollment."
+    },
+    "INVALID_REFUND": {
+      "httpStatus": 400,
+      "meaning": "The refund request does not match a compensable effect."
+    },
+    "KEY_DISABLED": {
+      "httpStatus": 401,
+      "meaning": "The key was revoked (enabled = false)."
+    },
+    "KEY_EXISTS": {
+      "httpStatus": 409,
+      "meaning": "An integration key already exists for this connection; reuse or revoke it first."
+    },
+    "KEY_EXPIRED": {
+      "httpStatus": 401,
+      "meaning": "The key passed its expiry; the verifier deletes the row."
+    },
+    "NOT_CONNECTED": {
+      "httpStatus": 409,
+      "meaning": "The creator's Stripe Connect account is not connected/eligible for this operation."
+    },
+    "NOT_FOUND": {
+      "httpStatus": 404,
+      "meaning": "No such record for this creator. Also returned for another tenant's records: 404 rather than 403 is deliberate, to avoid an enumeration oracle."
+    },
+    "RATE_LIMITED": {
+      "httpStatus": 429,
+      "meaning": "A domain budget (T124) or the transport key window is exhausted. On money paths: 429 with Retry-After. See the note on UNAUTHORIZED for the per-key-window exception."
+    },
+    "UNAUTHORIZED": {
+      "httpStatus": 401,
+      "meaning": "Missing, invalid, expired, revoked or rate-limited credential. A machine key that exhausts its per-key window also lands here until the T067 follow-up maps it to 429."
+    }
+  },
+  "x-known-gaps": [
+    {
+      "id": "rate-limit-status",
+      "statement": "A per-key rate-window refusal currently surfaces as 401, not 429, because apiKeyPrincipal collapses every credential-verification failure. Money-path domain limits (T124) do answer 429 with Retry-After. Fix tracked as a T067 follow-up."
+    },
+    {
+      "id": "pagination",
+      "statement": "List endpoints paginate with limit/offset (limit 1–100, default 50). Cursor pagination is proposed in the target contract (LITESUBS.md §3) but not implemented; changing it is a compatibility event owned by T070/T080."
+    },
+    {
+      "id": "idempotency-coverage",
+      "statement": "Request idempotency keys exist only on POST /credits/consume. Other mutations are either naturally idempotent (POST /customers by (creator, email)) or not keyed (enrollments, invites, webhooks, plans). Extending keys is a behavior change with its own owner."
+    },
+    {
+      "id": "versioning",
+      "statement": "The surface is /api/v1 with no per-request version negotiation. Compatibility rules: additive fields are minor; removing or renaming a field or changing a status code is breaking and requires a version bump and a new artifact tag."
+    }
+  ],
+  "x-scopes": [
+    "plans:read",
+    "plans:write",
+    "customers:read",
+    "customers:write",
+    "billing:read",
+    "webhooks:manage",
+    "credits:consume"
+  ]
+}

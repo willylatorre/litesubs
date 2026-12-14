@@ -13,6 +13,26 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **Versioned service contract for `/api/v1` (T068/LS004).** `contract/` now
+  holds the release artifact consumers pin: `openapi.json` (OpenAPI 3.1, built
+  from the services' real zod schemas via `lib/contract.ts` — inputs through
+  zod 4's native `z.toJSONSchema`, responses as explicit field contracts),
+  `fixtures.json` (one fixture per endpoint), and `CHECKSUMS` (sha256 per file
+  plus the version tag). Regenerate with `npx tsx scripts/emit-contract.mts`;
+  output is deterministic and pinned by `lib/contract.test.ts`, which also
+  proves the artifact cannot drift from the code: every route-table group is
+  covered, every documented error code exists in the service sources, the
+  consume idempotency fingerprint matches the service's actual compare list,
+  and the known gaps are stated in the artifact itself rather than hidden.
+  Mutation-checked: deleting a group from the contract fails the coverage
+  test. The three private input schemas the contract needed
+  (`createCustomerSchema`, `endpointInput`, `updateInput` →
+  `updateEndpointInput`) are now exported; no behavior changed. **Stated gaps
+  in v1:** per-key rate refusals surface as 401 not 429 (T067 follow-up),
+  pagination is limit/offset only (cursor is T070/T080), idempotency keys
+  exist only on `credits/consume`, and there is no per-request version
+  negotiation. Pinning procedure and compatibility rules are in
+  `docs/INTEGRATION.md`.
 - **Scoped headless credentials, proved at the HTTP boundary (T067/LS003).**
   The credential model itself shipped earlier (hashed `apikey` rows, per-key
   scopes via `x-api-key`, expiry, revoke, rate windows, one-time raw-key
