@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { z } from "zod";
+import { z } from "zod";
 import {
 	createInviteSchema,
 	createPlanSchema,
@@ -102,6 +102,47 @@ export const ERROR_CODES = {
 		status: 409,
 		meaning:
 			"The creator's Stripe Connect account is not connected/eligible for this operation.",
+	},
+	// Checkout (T073)
+	PLAN_NOT_PUBLISHED: {
+		status: 409,
+		meaning:
+			"The plan has no published version to sell; publish it first. A draft or unpublished plan cannot be checked out.",
+	},
+	PLAN_NOT_PROVISIONED: {
+		status: 409,
+		meaning:
+			"The published plan carries no Stripe Price/Account; republish it. A plan without them must not be charged.",
+	},
+	PAYMENTS_NOT_READY: {
+		status: 409,
+		meaning:
+			"The creator cannot accept payments yet (Connect onboarding incomplete).",
+	},
+	ACCOUNT_MISMATCH: {
+		status: 409,
+		meaning:
+			"The plan was published on a different Stripe account than the creator's current one.",
+	},
+	UNSUPPORTED_BILLING_MODE: {
+		status: 409,
+		meaning:
+			"This checkout path is one-time only; a monthly plan must be started as a subscription.",
+	},
+	CHECKOUT_UNAVAILABLE: {
+		status: 502,
+		meaning:
+			"Stripe could not start this checkout, or returned no URL. The pending receipt is marked failed.",
+	},
+	CUSTOMER_ACCOUNT_MISMATCH: {
+		status: 409,
+		meaning:
+			"The customer's Stripe Customer belongs to a different connected account.",
+	},
+	RETURN_URL_NOT_ALLOWED: {
+		status: 400,
+		meaning:
+			"The headless checkout's returnUrl is not same-origin or on this deployment's allowlist. Refused before any receipt or provider call.",
 	},
 	DEAUTHORIZE_FAILED: {
 		status: 502,
@@ -283,6 +324,30 @@ export const ENDPOINTS: readonly Endpoint[] = [
 			keyField: "(none — natural key is (creator, email))",
 			fingerprint: [],
 			note: "Idempotent by natural key, not by request key: a retry returns the same customer with created=false.",
+		},
+	},
+	{
+		path: "/checkouts",
+		method: "POST",
+		scopes: ["customers:write"],
+		summary:
+			"Start a headless prepaid-pack checkout (T073). Same money path as the dashboard, with a customer-reference buyer and an allowlisted return URL. Price, currency, and creator come from the stored published plan, never the request.",
+		input: z.object({
+			planId: z.string().min(1),
+			customerId: z.string().min(1).optional(),
+			customerEmail: z.string().min(1).optional(),
+			returnUrl: z.string().min(1).optional(),
+		}),
+		response: {
+			status: "string — 'checkout'",
+			paymentId: "string — the pending receipt; the idempotency anchor",
+			url: "string — the Stripe-hosted checkout URL",
+		},
+		idempotency: {
+			required: false,
+			keyField: "(the payment row id anchors the Stripe idempotency key)",
+			fingerprint: [],
+			note: "Each call creates one pending receipt and one Checkout Session; the receipt id is the Stripe idempotency key, so a retried session creation reuses the original.",
 		},
 	},
 	{

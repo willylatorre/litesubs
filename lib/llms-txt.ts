@@ -98,6 +98,7 @@ Content-Type: application/json. Lists accept limit (1-100, default 50) and offse
 - GET /api/v1/customers - enrolled customers with per-plan balances
 - GET /api/v1/customers/:id - one customer's balances
 - POST /api/v1/enrollments - enroll or invite a customer
+- POST /api/v1/checkouts - start a headless prepaid-pack checkout (machine keys)
 - POST /api/v1/credits/grant - grant credits
 - POST /api/v1/credits/consume - consume credits (machine keys)
 - GET /api/v1/transactions - transaction history

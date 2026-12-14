@@ -168,6 +168,54 @@ Unchanged and intended: the teacher sends the link, the learner pays normally.
 Planning assumes **consume works for an unclaimed customer** — the credit ledger is
 keyed by enrollment, not by the learner being signed in. Worth a test.
 
+**Resolved (2026-12-14, T073).** The assumption is now proved: an unclaimed
+customer can be debited, and `lib/integration-contract.integration.test.ts`
+covers the debit against an unclaimed customer. The headless checkout below is
+the other half of "the learner has to buy": a platform can start the purchase.
+
+## Headless checkout (T073/LS009)
+
+`POST /api/v1/checkouts` (scope `customers:write`) starts a prepaid-pack
+checkout with a machine credential — no browser session, no dashboard.
+
+```json
+{ "planId": "…", "customerId": "…" }
+```
+
+or, for a buyer with no liteSubs account yet, by email (provisioned unclaimed
+per the rules above):
+
+```json
+{ "planId": "…", "customerEmail": "buyer@example.com" }
+```
+
+- **Trusted metadata.** Price, currency, credits, and the Stripe account come
+  from the **stored published plan version**, never the request. A body that
+  smuggles `price`/`currency`/`creatorId` is ignored, not honored. An
+  unpublished or unprovisioned plan is refused (`PLAN_NOT_PUBLISHED`,
+  `PLAN_NOT_PROVISIONED`).
+- **Tenant binding.** `customerId` must be linked to the credential's creator;
+  another creator's customer is `NOT_FOUND` (404, not 403 — no enumeration
+  oracle), and no checkout session is created for a cross-tenant buyer.
+- **Safe callback URLs.** `returnUrl` is optional; when given it must be
+  same-origin with the app or on `HEADLESS_CHECKOUT_RETURN_HOSTS`
+  (comma-separated). An off-host URL is `RETURN_URL_NOT_ALLOWED` **before any
+  receipt or provider call** — arbitrary return URLs on a money path are an
+  open-redirect/phishing surface.
+- **Idempotency.** Each call writes one pending `payments` receipt; the receipt
+  id is the Stripe idempotency key (`litesubs:checkout:<paymentId>`), so a
+  retried session creation reuses the original. The receipt is written before
+  the Stripe call, so a charge can never exist without a local record.
+- **Guest versus login (the honest answer).** A buyer with no liteSubs account
+  is provisioned unclaimed and pays through Stripe-hosted checkout; they claim
+  the account later via the standard invite. No login friction is invented, and
+  none is hidden: the learner still pays, exactly as the teacher-sent-link flow
+  does.
+- **No live charge in tests.** The proof suite drives a stub Stripe adapter, so
+  no Stripe object is created; the real-adapter path is covered by the existing
+  purchase integration suite, which is re-run to prove the dashboard path is
+  unchanged.
+
 ## Where bookings hook in
 
 Plannerie owns scheduling (T200). The join is one call each way:

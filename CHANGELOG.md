@@ -34,6 +34,30 @@ All notable changes to this project will be documented in this file.
   validly-signed token. **Mutation-checked:** bypassing the OAuth audience check
   in `withPrincipal` fails the test. The tool set is unchanged (`lib/mcp-schema.test.ts`
   still pins the same 18 tools); no endpoint, schema, or migration changed.
+- **Headless prepaid-pack checkout (T073/LS009).** `POST /api/v1/checkouts`
+  (scope `customers:write`) lets a platform start a one-time pack purchase with
+  a machine credential — the one rung of the commerce chain with a real gap:
+  checkout existed only as dashboard server actions, so a platform could not buy
+  a pack headlessly at all. It reuses `startPurchase`'s money path unchanged (the
+  dashboard and headless paths now share one `runPurchase` implementation, so
+  the fee, Customer mapping, receipt ordering, and fulfillment rules cannot
+  drift) and differs only in how the buyer is resolved and which return URL is
+  used. **Trusted metadata:** price, currency, credits, and Stripe account come
+  from the stored published plan version, never the request — a body smuggling
+  `price`/`currency`/`creatorId` is ignored. **Tenant binding:** `customerId`
+  must be linked to the credential's creator; a cross-tenant buyer is `NOT_FOUND`
+  and creates no session. **Safe callbacks:** `returnUrl` must be same-origin or
+  on `HEADLESS_CHECKOUT_RETURN_HOSTS`; an off-host URL is refused before any
+  receipt or provider call. **Idempotency:** one pending receipt per call, its
+  id the Stripe idempotency key. **No live charge:** the proof suite
+  (`lib/headless-checkout.integration.test.ts`, 8 cases) drives a stub Stripe
+  adapter; the existing purchase/concurrency/contract suites (25 cases) are
+  re-run to prove the dashboard path is unchanged. Mutation-checked twice:
+  disabling the return-URL allowlist fails the off-host case, and removing the
+  buyer-link check fails the cross-tenant case. The contract artifact
+  (`contract/`) documents the endpoint and its error codes; `llms.txt`, the docs
+  page, and `docs/MCP.md` list it so the drift gate stays green. Gap C's
+  "consume works for an unclaimed customer" assumption is marked resolved.
 - **Signed commerce events: versioned envelope, secret rotation, and replay (T071/LS007).**
   Outgoing webhooks already signed, recorded, tenant-scoped, and manually
   retryable; what was missing against the acceptance was the envelope version,

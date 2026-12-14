@@ -13,7 +13,7 @@ import {
 	user as userTable,
 } from "@/app/db/schema";
 import { connectedAccounts } from "@/app/db/stripe-connect-schema";
-import { appUrl } from "@/lib/app-url";
+import { appUrl, getAppUrl } from "@/lib/app-url";
 import {
 	createConnectedCustomer,
 	createDirectCheckoutSession,
@@ -24,6 +24,7 @@ import { requireCreatorActive } from "./creator-block";
 import { grantCredits, usableBalance } from "./credits";
 import { resolvePublishedPlan } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
+import { provisionCustomer } from "./provisioning";
 import { requireRateLimitBudget } from "./rate-limit";
 import { emitWebhookEvent } from "./webhooks";
 
@@ -203,6 +204,31 @@ export async function startPurchase(
 	input: PurchaseInput,
 	adapter: PurchaseStripeAdapter = defaultPurchaseAdapter,
 ): Promise<PurchaseResult> {
+	return runPurchase(
+		principal,
+		input,
+		adapter,
+		// The dashboard path's own URLs, unchanged. `runPurchase` is the single
+		// implementation both this and the headless path call, so the fee, the
+		// Customer mapping, the receipt, and the fulfillment rules cannot drift.
+		{
+			successUrl: appUrl(`/dashboard?success=true&planId=${input.planId}`),
+			cancelUrl: appUrl(`/dashboard?canceled=true`),
+		},
+	);
+}
+
+/**
+ * The one purchase implementation. `startPurchase` (dashboard) and
+ * `startHeadlessPurchase` (platform API) both call this; they differ only in
+ * how the buyer is resolved and which return URLs are passed.
+ */
+async function runPurchase(
+	principal: Principal,
+	input: PurchaseInput,
+	adapter: PurchaseStripeAdapter,
+	urls: { successUrl: string; cancelUrl: string },
+): Promise<PurchaseResult> {
 	requireScope(principal, "customers:write");
 	const { plan, terms } = await resolvePublishedPlan(
 		principal.creatorId,
@@ -308,8 +334,8 @@ export async function startPurchase(
 			},
 			stripeCustomerId: customer?.stripeCustomerId ?? null,
 			customerEmail: user.email,
-			successUrl: appUrl(`/dashboard?success=true&planId=${plan.id}`),
-			cancelUrl: appUrl(`/dashboard?canceled=true`),
+			successUrl: urls.successUrl,
+			cancelUrl: urls.cancelUrl,
 			metadata: {
 				paymentId: payment.id,
 				userId: user.id,
@@ -352,6 +378,144 @@ export async function startPurchase(
 		.where(eq(payments.id, payment.id));
 
 	return { status: "checkout", paymentId: payment.id, url: session.url };
+}
+
+/**
+ * T073 — headless checkout for a platform credential.
+ *
+ * A platform (Plannerie) starts a prepaid-pack checkout through the API with a
+ * machine credential, with no browser session involved. It differs from the
+ * dashboard path in exactly two ways, and **reuses every guard of
+ * `startPurchase`** rather than restating them:
+ *
+ * 1. **The buyer is a customer reference, not a session user.** `customerId`
+ *    names an existing liteSubs account linked to this creator; `customerEmail`
+ *    provisions or links one per the existing `provisionCustomer` rules (an
+ *    unclaimed account is a valid buyer — the ledger is keyed by enrollment,
+ *    not by the learner being signed in). At most one may be given.
+ * 2. **The return URL is caller-supplied but allowlisted.** Arbitrary return
+ *    URLs on a money path are an open-redirect/phishing surface, so a return
+ *    URL must be same-origin with the app or on an explicitly configured
+ *    allowlist; anything else is refused before any provider call.
+ *
+ * Price, currency, credits, and the Stripe account are **never** taken from the
+ * request: they come from the stored published plan version, exactly as in
+ * `startPurchase`. A request that tries to set them is ignored, not honored.
+ */
+export type HeadlessPurchaseInput = {
+	planId: string;
+	/** An existing liteSubs account linked to this creator. */
+	customerId?: string;
+	/** Or an email to provision/link. At most one of customerId/customerEmail. */
+	customerEmail?: string;
+	/** Where Stripe sends the buyer after payment. Must pass the allowlist. */
+	returnUrl?: string;
+};
+
+/**
+ * Return URLs this deployment trusts for a headless checkout: same-origin as
+ * the app, plus any explicitly configured hosts. Configured through
+ * `HEADLESS_CHECKOUT_RETURN_HOSTS` (comma-separated hostnames), because a
+ * platform integrating checkout knows its own return host and only it should be
+ * able to name one.
+ */
+function allowedReturnHosts(): Set<string> {
+	const hosts = new Set<string>([new URL(getAppUrl()).host]);
+	const configured = process.env.HEADLESS_CHECKOUT_RETURN_HOSTS?.trim();
+	if (configured)
+		for (const host of configured.split(",")) {
+			const trimmed = host.trim().toLowerCase();
+			if (trimmed) hosts.add(trimmed);
+		}
+	return hosts;
+}
+
+function assertSafeReturnUrl(returnUrl: string | undefined): string {
+	// No return URL means the app's own dashboard, the safe default.
+	if (!returnUrl) return appUrl(`/dashboard?success=true`);
+	let parsed: URL;
+	try {
+		parsed = new URL(returnUrl);
+	} catch {
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"returnUrl is not a valid URL",
+			400,
+		);
+	}
+	if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"returnUrl must be an http(s) URL",
+			400,
+		);
+	if (!allowedReturnHosts().has(parsed.host.toLowerCase()))
+		throw new ServiceError(
+			"RETURN_URL_NOT_ALLOWED",
+			"returnUrl is not on this deployment's allowlist",
+			400,
+		);
+	return parsed.toString();
+}
+
+export async function startHeadlessPurchase(
+	principal: Principal,
+	input: HeadlessPurchaseInput,
+	adapter: PurchaseStripeAdapter = defaultPurchaseAdapter,
+): Promise<PurchaseResult> {
+	requireScope(principal, "customers:write");
+	if (input.customerId && input.customerEmail)
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"Provide customerId or customerEmail, not both",
+			400,
+		);
+	// Validate the return URL before anything is written or charged, so a bad
+	// one fails without creating a receipt.
+	const successUrl = assertSafeReturnUrl(input.returnUrl);
+	const cancelUrl = appUrl(`/dashboard?canceled=true`);
+
+	// Resolve the buyer to a liteSubs user id this creator may charge.
+	let buyerId: string;
+	if (input.customerId) {
+		const link = await db.query.creatorCustomers.findFirst({
+			where: and(
+				eq(creatorCustomers.creatorId, principal.creatorId),
+				eq(creatorCustomers.userId, input.customerId),
+			),
+			columns: { userId: true },
+		});
+		if (!link)
+			throw new ServiceError(
+				"NOT_FOUND",
+				"That customer is not linked to this creator",
+				404,
+			);
+		buyerId = link.userId;
+	} else if (input.customerEmail) {
+		const provisioned = await provisionCustomer(principal, {
+			email: input.customerEmail,
+		});
+		buyerId = provisioned.customerId;
+	} else {
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"customerId or customerEmail is required",
+			400,
+		);
+	}
+
+	// The money path is `runPurchase`, the same implementation the dashboard
+	// uses: same published-plan resolution, same readiness/account guards, same
+	// T124 budget, same receipt ordering, same idempotency anchor. The only
+	// difference is that the buyer was resolved here and the return URL is the
+	// allowlisted one.
+	return runPurchase(
+		principal,
+		{ planId: input.planId, userId: buyerId },
+		adapter,
+		{ successUrl, cancelUrl },
+	);
 }
 
 /**

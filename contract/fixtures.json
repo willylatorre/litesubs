@@ -146,6 +146,24 @@
       "webhooks:manage"
     ]
   },
+  "post_checkouts": {
+    "idempotency": {
+      "fingerprint": [],
+      "keyField": "(the payment row id anchors the Stripe idempotency key)",
+      "note": "Each call creates one pending receipt and one Checkout Session; the receipt id is the Stripe idempotency key, so a retried session creation reuses the original.",
+      "required": false
+    },
+    "method": "POST",
+    "path": "/api/v1/checkouts",
+    "responseFields": {
+      "paymentId": "string — the pending receipt; the idempotency anchor",
+      "status": "string — 'checkout'",
+      "url": "string — the Stripe-hosted checkout URL"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
   "post_credits_consume": {
     "idempotency": {
       "fingerprint": [
