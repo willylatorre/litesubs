@@ -27,6 +27,7 @@ import type { Principal } from "@/lib/services/principal";
 import { ServiceError } from "@/lib/services/principal";
 import { provisionCustomer } from "@/lib/services/provisioning";
 import { publishPlan, unpublishPlan } from "@/lib/services/publish";
+import { startHeadlessPurchase } from "@/lib/services/purchase";
 import {
 	createEndpoint,
 	deleteEndpoint,
@@ -130,6 +131,14 @@ async function handle(
 					// Teacher-initiated provisioning: unlike `enrollments`, this
 					// creates an unclaimed account rather than only an invite.
 					result = await provisionCustomer(principal, await req.json());
+					status = 201;
+					break;
+				case "POST checkouts":
+					if (id) break;
+					// T073 — headless prepaid-pack checkout for a platform
+					// credential. Same money path as the dashboard, with a
+					// customer-reference buyer and an allowlisted return URL.
+					result = await startHeadlessPurchase(principal, await req.json());
 					status = 201;
 					break;
 				case "GET customers":

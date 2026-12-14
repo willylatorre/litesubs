@@ -27,6 +27,88 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/checkouts": {
+      "post": {
+        "operationId": "post_checkouts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "customerEmail": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "customerId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "planId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "returnUrl": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "planId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "paymentId": {
+                      "description": "string — the pending receipt; the idempotency anchor",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "string — 'checkout'",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "string — the Stripe-hosted checkout URL",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Start a headless prepaid-pack checkout (T073). Same money path as the dashboard, with a customer-reference buyer and an allowlisted return URL. Price, currency, and creator come from the stored published plan, never the request.",
+        "x-idempotency": {
+          "fingerprint": [],
+          "keyField": "(the payment row id anchors the Stripe idempotency key)",
+          "note": "Each call creates one pending receipt and one Checkout Session; the receipt id is the Stripe idempotency key, so a retried session creation reuses the original.",
+          "required": false
+        }
+      }
+    },
     "/api/v1/credits/consume": {
       "post": {
         "operationId": "post_credits_consume",
@@ -1616,9 +1698,21 @@
     }
   ],
   "x-error-codes": {
+    "ACCOUNT_MISMATCH": {
+      "httpStatus": 409,
+      "meaning": "The plan was published on a different Stripe account than the creator's current one."
+    },
     "AMBIGUOUS": {
       "httpStatus": 400,
       "meaning": "More than one record matches the identifier; use the id."
+    },
+    "CHECKOUT_UNAVAILABLE": {
+      "httpStatus": 502,
+      "meaning": "Stripe could not start this checkout, or returned no URL. The pending receipt is marked failed."
+    },
+    "CUSTOMER_ACCOUNT_MISMATCH": {
+      "httpStatus": 409,
+      "meaning": "The customer's Stripe Customer belongs to a different connected account."
     },
     "DEAUTHORIZE_FAILED": {
       "httpStatus": 502,
@@ -1684,13 +1778,33 @@
       "httpStatus": 404,
       "meaning": "No such record for this creator. Also returned for another tenant's records: 404 rather than 403 is deliberate, to avoid an enumeration oracle."
     },
+    "PAYMENTS_NOT_READY": {
+      "httpStatus": 409,
+      "meaning": "The creator cannot accept payments yet (Connect onboarding incomplete)."
+    },
+    "PLAN_NOT_PROVISIONED": {
+      "httpStatus": 409,
+      "meaning": "The published plan carries no Stripe Price/Account; republish it. A plan without them must not be charged."
+    },
+    "PLAN_NOT_PUBLISHED": {
+      "httpStatus": 409,
+      "meaning": "The plan has no published version to sell; publish it first. A draft or unpublished plan cannot be checked out."
+    },
     "RATE_LIMITED": {
       "httpStatus": 429,
       "meaning": "A domain budget (T124) or the transport key window is exhausted. On money paths: 429 with Retry-After. See the note on UNAUTHORIZED for the per-key-window exception."
     },
+    "RETURN_URL_NOT_ALLOWED": {
+      "httpStatus": 400,
+      "meaning": "The headless checkout's returnUrl is not same-origin or on this deployment's allowlist. Refused before any receipt or provider call."
+    },
     "UNAUTHORIZED": {
       "httpStatus": 401,
       "meaning": "Missing, invalid, expired, revoked or rate-limited credential. A machine key that exhausts its per-key window also lands here until the T067 follow-up maps it to 429."
+    },
+    "UNSUPPORTED_BILLING_MODE": {
+      "httpStatus": 409,
+      "meaning": "This checkout path is one-time only; a monthly plan must be started as a subscription."
     }
   },
   "x-known-gaps": [
