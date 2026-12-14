@@ -104,6 +104,9 @@ test("the snapshot gap is exactly the documented set", () => {
 		// `generate` is unusable until the snapshots are repaired.
 		"0025_rate_limit_entries",
 		"0026_creator_blocks",
+		// T071 added a hand-written column migration, hand-written for the same
+		// reason: `generate` is unusable until the snapshots are repaired.
+		"0027_webhook_secret_rotation",
 	]);
 });
 

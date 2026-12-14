@@ -98,6 +98,21 @@ function parseSignature(signature: string) {
 	return { timestamp: Number(parts.t), v1: parts.v1 ?? "" };
 }
 
+/**
+ * Parse the full `t=<unix>,v1=<hex> v1=<hex>` header into every `v1=` value.
+ *
+ * A rotated endpoint signs with both secrets during the overlap, so the header
+ * can carry two values; a receiver verifies whichever it recognizes. This is
+ * the shape a real receiver must handle, which is why the parser returns the
+ * list rather than a single value.
+ */
+function parseSignatureValues(signature: string): string[] {
+	return signature
+		.split(/[\s,]+/)
+		.filter((part) => part.startsWith("v1="))
+		.map((part) => part.slice(3));
+}
+
 test("outgoing webhooks sign, deliver, and stay tenant-scoped", {
 	skip: !process.env.MCP_TEST_DATABASE_URL,
 }, async (t) => {
@@ -203,14 +218,17 @@ test("outgoing webhooks sign, deliver, and stay tenant-scoped", {
 
 				// The signature covers the exact bytes and a timestamp, so a
 				// reserialized body or an old replay cannot verify.
-				const { timestamp, v1 } = parseSignature(
-					header(delivered, "x-litesubs-signature"),
-				);
+				const rawSignature = header(delivered, "x-litesubs-signature");
+				const { timestamp } = parseSignature(rawSignature);
+				const signatureValues = parseSignatureValues(rawSignature);
 				assert.ok(timestamp > 0);
 				assert.deepEqual(Object.keys(JSON.parse(delivered.body)).sort(), [
 					"createdAt",
 					"data",
 					"id",
+					// T071: the envelope states its schema version. Additive —
+					// a receiver that ignores it keeps working.
+					"schemaVersion",
 					"type",
 				]);
 				assert.ok(
@@ -218,12 +236,12 @@ test("outgoing webhooks sign, deliver, and stay tenant-scoped", {
 						secret: endpoint.signingSecret,
 						timestamp,
 						body: delivered.body,
-						signature: v1,
+						signature: rawSignature,
 					}),
 					"the delivered signature must verify with the endpoint secret",
 				);
 				assert.notEqual(
-					v1,
+					signatureValues[0],
 					signPayload({
 						secret: endpoint.signingSecret,
 						timestamp,
