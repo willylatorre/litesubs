@@ -18,6 +18,7 @@ const endpoints = [
 	["GET", "/api/v1/customers", "Read enrolled customers"],
 	["GET", "/api/v1/customers/:id", "Read a customer's per-plan balances"],
 	["POST", "/api/v1/enrollments", "Enroll or invite a customer"],
+	["POST", "/api/v1/checkouts", "Start a headless prepaid-pack checkout"],
 	["POST", "/api/v1/credits/grant", "Grant credits"],
 	["POST", "/api/v1/credits/consume", "Consume credits with a machine key"],
 	["GET", "/api/v1/transactions", "Read transaction history"],

@@ -256,6 +256,7 @@ work with an `x-api-key` as well as an OAuth connection:
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /api/v1/customers` | Provision a customer by email (unclaimed account, idempotent); pass `plan` to enroll them so credits can be granted immediately |
+| `POST /api/v1/checkouts` | Start a headless prepaid-pack checkout (T073): a customer reference plus an allowlisted return URL; price/currency/creator come from the stored published plan |
 | `POST /api/v1/integrationkeys` | Mint this connection's key (consumption plus management scopes) |
 | `GET /api/v1/integrationkeys` | List minted keys as metadata, never secrets |
 | `DELETE /api/v1/integrationkeys/:id` | Revoke a key minted by this connection |
