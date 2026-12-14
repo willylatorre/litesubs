@@ -88,6 +88,47 @@ What a key is, and every operation on it, proved at the HTTP boundary by
   paths do answer `429` + `Retry-After`. Fixing the transport shape is a
   follow-up, not part of T067.
 
+## The versioned contract (T068)
+
+The machine-readable contract for `/api/v1` lives in **`contract/`**, generated
+from `lib/contract.ts` (which imports the services' real zod schemas — never a
+copy):
+
+- `contract/openapi.json` — OpenAPI 3.1 document: every endpoint group the
+  route table answers, its scopes, request schemas (zod 4 `z.toJSONSchema`),
+  response field contracts, the full error-code catalog with statuses, the
+  scope list, and an `x-known-gaps` section.
+- `contract/fixtures.json` — one fixture per endpoint: method, path, scopes,
+  response fields, idempotency metadata.
+- `contract/CHECKSUMS` — sha256 per file plus the version tag.
+
+**Pinning (for Plannerie and any consumer):** vendor the three files with the
+git tag or commit they were generated from, verify the checksums before use,
+and treat a checksum mismatch as a contract change. Regenerate with
+`npx tsx scripts/emit-contract.mts`; output is deterministic, so an unchanged
+contract produces byte-identical files (pinned by `lib/contract.test.ts`).
+
+**Compatibility rules:** additive response fields are minor. Removing,
+renaming, or re-statusing a field, or changing a status code, is breaking and
+requires a version bump (`CONTRACT_VERSION`) and a new artifact tag.
+
+**What v1 does not include (stated in the artifact's `x-known-gaps`):**
+
+1. **Rate-limit status shape** — per-key window refusals surface as 401, not
+   429 (T067 follow-up owns the fix); money-path domain limits do answer
+   429 + `Retry-After`.
+2. **Cursor pagination** — lists paginate with `limit`/`offset` only
+   (limit 1–100, default 50). Cursor pagination is in the target contract
+   (LITESUBS.md §3) but is a compatibility event owned by T070/T080.
+3. **Idempotency coverage** — request idempotency keys exist only on
+   `POST /credits/consume` (same key + same inputs replays the original
+   receipt; same key + different inputs is 409 `IDEMPOTENCY_CONFLICT`,
+   fingerprinted on customer, plan, amount, type and reason). Other mutations
+   are either naturally idempotent (`POST /customers` by `(creator, email)`)
+   or not keyed.
+4. **Version negotiation** — the surface is `/api/v1` with no per-request
+   version header.
+
 ## Gap B — there is no "create my customer" endpoint
 
 `enrollCustomer` with an unknown email creates an **invite**; the learner must
