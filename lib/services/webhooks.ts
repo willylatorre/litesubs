@@ -13,6 +13,7 @@ import {
 	EVENT_TYPE_HEADER,
 	SIGNATURE_HEADER,
 	TIMESTAMP_HEADER,
+	WEBHOOK_ENVELOPE_SCHEMA_VERSION,
 	WEBHOOK_EVENT_TYPES,
 	type WebhookEvent,
 	type WebhookEventType,
@@ -28,6 +29,7 @@ export {
 	EVENT_TYPE_HEADER,
 	SIGNATURE_HEADER,
 	TIMESTAMP_HEADER,
+	WEBHOOK_ENVELOPE_SCHEMA_VERSION,
 	WEBHOOK_EVENT_LABELS,
 	WEBHOOK_EVENT_TYPES,
 	type WebhookEvent,
@@ -70,6 +72,12 @@ export function newSigningSecret(): string {
  * and signing the raw string means a reserialized body cannot verify. The
  * header carries one or more space-separated `v1=…` values so a future scheme
  * can be added without breaking existing receivers.
+ *
+ * During a signing-secret rotation the header carries **two** `v1=` values —
+ * one per secret — so a receiver that has not picked up the new secret yet can
+ * still verify, and one that has, can too. A receiver that verifies "any
+ * `v1=` matches" works through the overlap without code changes; the overlap
+ * is bounded by `previousSecretExpiresAt` and the old value is then cleared.
  */
 export function signPayload(input: {
 	secret: string;
@@ -85,22 +93,46 @@ export function signatureHeader(input: {
 	secret: string;
 	timestamp: number;
 	body: string;
+	/**
+	 * The secret being rotated out, when the overlap window is still open. Its
+	 * signature is included as a second `v1=` value so both old and new
+	 * receivers verify during the overlap.
+	 */
+	previousSecret?: string | null;
 }): string {
-	return `t=${input.timestamp},v1=${signPayload(input)}`;
+	const current = `v1=${signPayload(input)}`;
+	if (!input.previousSecret) return `t=${input.timestamp},${current}`;
+	const previous = `v1=${signPayload({ ...input, secret: input.previousSecret })}`;
+	return `t=${input.timestamp},${previous} ${current}`;
 }
 
-/** Constant-time check used by tests and any future inbound verifier. */
+/**
+ * Constant-time check used by tests and any future inbound verifier.
+ *
+ * Accepts a comma/space separated `v1=` list and returns true when **any**
+ * value matches, which is what makes a rotation overlap verifiable by a
+ * receiver that has not updated its secret yet.
+ */
 export function verifySignature(input: {
-	secret: string;
+	secret: string | string[];
 	timestamp: number;
 	body: string;
 	signature: string;
 }): boolean {
-	const provided = Buffer.from(input.signature);
-	const expected = Buffer.from(signPayload(input));
-	return (
-		provided.length === expected.length && timingSafeEqual(provided, expected)
-	);
+	const secrets = Array.isArray(input.secret) ? input.secret : [input.secret];
+	for (const part of input.signature.split(/[\s,]+/)) {
+		if (!part.startsWith("v1=")) continue;
+		const provided = part.slice(3);
+		for (const secret of secrets) {
+			const expected = signPayload({ ...input, secret });
+			if (
+				provided.length === expected.length &&
+				timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+			)
+				return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -270,6 +302,177 @@ export async function updateEndpoint(
 	return toView(updated);
 }
 
+/**
+ * Overlap window for a rotated signing secret.
+ *
+ * Long enough for a receiver to fetch the new secret and redeploy (a day is
+ * generous for a webhook consumer), short enough that a leaked old secret does
+ * not stay valid forever. Bounded, not infinite: after this the old value is
+ * cleared from the row.
+ */
+export const SECRET_ROTATION_OVERLAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Rotate an endpoint's signing secret.
+ *
+ * The new secret replaces `signingSecret`; the old one moves to
+ * `previousSigningSecret` with an expiry, so deliveries signed during the
+ * overlap still verify for receivers that have not picked up the new value.
+ * The raw new secret is returned **once**, exactly like creation — it is never
+ * readable afterwards, and neither secret ever appears in a list or a
+ * delivery view.
+ *
+ * Scoped to the caller's own creator, so one tenant cannot rotate another's.
+ */
+export async function rotateEndpointSecret(
+	principal: Principal,
+	endpointId: string,
+) {
+	requireCreatorWrites(principal);
+	const [endpoint] = await db
+		.select({
+			id: webhookEndpoints.id,
+			signingSecret: webhookEndpoints.signingSecret,
+		})
+		.from(webhookEndpoints)
+		.where(
+			and(
+				eq(webhookEndpoints.id, endpointId),
+				eq(webhookEndpoints.creatorId, principal.creatorId),
+			),
+		)
+		.limit(1);
+	if (!endpoint) throw new ServiceError("NOT_FOUND", "Endpoint not found", 404);
+
+	const signingSecret = newSigningSecret();
+	const now = new Date();
+	await db
+		.update(webhookEndpoints)
+		.set({
+			signingSecret,
+			previousSigningSecret: endpoint.signingSecret,
+			previousSecretExpiresAt: new Date(
+				now.getTime() + SECRET_ROTATION_OVERLAP_MS,
+			),
+		})
+		.where(eq(webhookEndpoints.id, endpoint.id));
+	// The one and only time the new secret is returned.
+	return {
+		id: endpoint.id,
+		signingSecret,
+		overlapEndsAt: new Date(now.getTime() + SECRET_ROTATION_OVERLAP_MS),
+	};
+}
+
+/**
+ * Re-deliver an already-recorded event to another endpoint of the same creator.
+ *
+ * This is the replay operation: a creator who deleted an endpoint, or added a
+ * second receiver, can push a past event to it without re-running the business
+ * operation. The stored payload bytes and the event id are reused verbatim, so
+ * a receiver that dedupes on `X-Litesubs-Event-Id` sees the same event, and the
+ * unique `(endpoint_id, event_id)` index makes a duplicate to the same target
+ * a no-op rather than a second send.
+ */
+export async function redeliverEvent(
+	principal: Principal,
+	eventId: string,
+	endpointId: string,
+) {
+	requireCreatorWrites(principal);
+	// T124 — a re-delivery is a fresh outbound HTTP request to a URL the creator
+	// chose, so it spends the same budget the original delivery did.
+	await requireCreatorActive(principal.creatorId);
+	await requireRateLimitBudget({
+		creatorId: principal.creatorId,
+		class: "outbound_delivery",
+	});
+
+	const [source] = await db
+		.select({
+			eventType: webhookDeliveries.eventType,
+			payload: webhookDeliveries.payload,
+		})
+		.from(webhookDeliveries)
+		.where(
+			and(
+				eq(webhookDeliveries.eventId, eventId),
+				eq(webhookDeliveries.creatorId, principal.creatorId),
+			),
+		)
+		.limit(1);
+	if (!source)
+		throw new ServiceError("NOT_FOUND", "No such event for this creator", 404);
+
+	const [endpoint] = await db
+		.select({
+			id: webhookEndpoints.id,
+			url: webhookEndpoints.url,
+			active: webhookEndpoints.active,
+			events: webhookEndpoints.events,
+			signingSecret: webhookEndpoints.signingSecret,
+			previousSigningSecret: webhookEndpoints.previousSigningSecret,
+			previousSecretExpiresAt: webhookEndpoints.previousSecretExpiresAt,
+		})
+		.from(webhookEndpoints)
+		.where(
+			and(
+				eq(webhookEndpoints.id, endpointId),
+				eq(webhookEndpoints.creatorId, principal.creatorId),
+			),
+		)
+		.limit(1);
+	if (!endpoint) throw new ServiceError("NOT_FOUND", "Endpoint not found", 404);
+	if (!endpoint.active)
+		throw new ServiceError(
+			"ENDPOINT_INACTIVE",
+			"This endpoint is deactivated",
+			409,
+		);
+	if (!(endpoint.events as string[]).includes(source.eventType))
+		throw new ServiceError(
+			"EVENT_NOT_SUBSCRIBED",
+			"This endpoint is not subscribed to that event type",
+			409,
+		);
+
+	const [created] = await db
+		.insert(webhookDeliveries)
+		.values({
+			endpointId: endpoint.id,
+			creatorId: principal.creatorId,
+			eventId,
+			eventType: source.eventType,
+			payload: source.payload,
+		})
+		.onConflictDoNothing({
+			target: [webhookDeliveries.endpointId, webhookDeliveries.eventId],
+		})
+		.returning();
+	if (!created)
+		return { eventId, delivered: 0, failed: 0, alreadyDelivered: true };
+
+	const result = await attemptDelivery({
+		id: created.id,
+		creatorId: principal.creatorId,
+		payload: source.payload,
+		attempts: created.attempts,
+		eventId,
+		eventType: source.eventType,
+		endpointId: endpoint.id,
+		url: endpoint.url,
+		signingSecret: endpoint.signingSecret,
+		previousSigningSecret: endpoint.previousSigningSecret,
+		previousSecretExpiresAt: endpoint.previousSecretExpiresAt,
+	});
+	return {
+		eventId,
+		delivered: result.succeeded ? 1 : 0,
+		failed: result.succeeded ? 0 : 1,
+		alreadyDelivered: false,
+	};
+}
+
 export async function deleteEndpoint(principal: Principal, endpointId: string) {
 	requireCreatorWrites(principal);
 	const [deleted] = await db
@@ -350,8 +553,19 @@ async function attemptDelivery(delivery: {
 	endpointId: string;
 	url: string;
 	signingSecret: string;
+	/**
+	 * The secret this endpoint is rotating out of, with the instant its
+	 * signatures stop verifying. While the overlap is open, deliveries are
+	 * signed with both secrets so old and new receivers both verify.
+	 */
+	previousSigningSecret?: string | null;
+	previousSecretExpiresAt?: Date | null;
 }) {
 	const timestamp = Math.floor(Date.now() / 1000);
+	const overlapOpen =
+		!!delivery.previousSigningSecret &&
+		!!delivery.previousSecretExpiresAt &&
+		delivery.previousSecretExpiresAt.getTime() > Date.now();
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
 		"User-Agent": "Litesubs-Webhooks/1",
@@ -362,6 +576,7 @@ async function attemptDelivery(delivery: {
 			secret: delivery.signingSecret,
 			timestamp,
 			body: delivery.payload,
+			previousSecret: overlapOpen ? delivery.previousSigningSecret : null,
 		}),
 	};
 
@@ -440,6 +655,7 @@ export async function emitWebhookEvent(input: {
 }): Promise<{ eventId: string; delivered: number; failed: number }> {
 	const eventId = input.eventId ?? newEventId();
 	const event: WebhookEvent = {
+		schemaVersion: WEBHOOK_ENVELOPE_SCHEMA_VERSION,
 		id: eventId,
 		type: input.type,
 		createdAt: new Date().toISOString(),
@@ -469,6 +685,8 @@ export async function emitWebhookEvent(input: {
 			url: true,
 			events: true,
 			signingSecret: true,
+			previousSigningSecret: true,
+			previousSecretExpiresAt: true,
 		},
 	});
 	const subscribed = endpoints.filter((endpoint) =>
@@ -509,6 +727,8 @@ export async function emitWebhookEvent(input: {
 			endpointId: endpoint.id,
 			url: endpoint.url,
 			signingSecret: endpoint.signingSecret,
+			previousSigningSecret: endpoint.previousSigningSecret,
+			previousSecretExpiresAt: endpoint.previousSecretExpiresAt,
 		});
 		if (result.succeeded) delivered += 1;
 		else failed += 1;
@@ -537,6 +757,8 @@ export async function retryDelivery(principal: Principal, deliveryId: string) {
 					url: true,
 					active: true,
 					signingSecret: true,
+					previousSigningSecret: true,
+					previousSecretExpiresAt: true,
 				},
 			},
 		},
@@ -577,6 +799,8 @@ export async function retryDelivery(principal: Principal, deliveryId: string) {
 		endpointId: delivery.endpointId,
 		url: delivery.endpoint.url,
 		signingSecret: delivery.endpoint.signingSecret,
+		previousSigningSecret: delivery.endpoint.previousSigningSecret,
+		previousSecretExpiresAt: delivery.endpoint.previousSecretExpiresAt,
 	});
 	return { ...result, eventId: delivery.eventId };
 }

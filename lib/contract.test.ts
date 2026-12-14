@@ -182,6 +182,10 @@ test("the artifact states its known gaps instead of hiding them", async () => {
 		ids.includes("idempotency-coverage"),
 		"idempotency coverage must be stated",
 	);
+	assert.ok(
+		ids.includes("webhook-delivery-model"),
+		"the webhook delivery model (inline, no scheduler) must be stated",
+	);
 	for (const gap of gaps)
 		assert.ok(gap.statement.length > 40, `gap ${gap.id} has no real statement`);
 });

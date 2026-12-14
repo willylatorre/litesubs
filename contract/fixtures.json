@@ -229,6 +229,19 @@
       "customers:write"
     ]
   },
+  "post_events": {
+    "method": "POST",
+    "path": "/api/v1/events/:eventId/redeliver",
+    "responseFields": {
+      "alreadyDelivered": "boolean — true when this endpoint already had the event",
+      "delivered": "number — 0 or 1",
+      "eventId": "string",
+      "failed": "number — 0 or 1"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
   "post_integrationkeys": {
     "method": "POST",
     "path": "/api/v1/integrationkeys",
@@ -293,6 +306,18 @@
     "responseFields": {
       "(EndpointView fields)": "as GET /webhooks",
       "signingSecret": "string — shown once, never retrievable again"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
+  "post_webhooks_by_id": {
+    "method": "POST",
+    "path": "/api/v1/webhooks/:id/rotate",
+    "responseFields": {
+      "id": "string",
+      "overlapEndsAt": "string (ISO) — when the old secret stops verifying",
+      "signingSecret": "string — the new raw secret, present only in this response"
     },
     "scopes": [
       "webhooks:manage"

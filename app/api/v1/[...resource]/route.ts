@@ -24,6 +24,7 @@ import {
 	updatePlan,
 } from "@/lib/services/plans";
 import type { Principal } from "@/lib/services/principal";
+import { ServiceError } from "@/lib/services/principal";
 import { provisionCustomer } from "@/lib/services/provisioning";
 import { publishPlan, unpublishPlan } from "@/lib/services/publish";
 import {
@@ -31,7 +32,9 @@ import {
 	deleteEndpoint,
 	listDeliveries,
 	listEndpoints,
+	redeliverEvent,
 	retryDelivery,
+	rotateEndpointSecret,
 	sendTestEvent,
 	updateEndpoint,
 } from "@/lib/services/webhooks";
@@ -47,6 +50,7 @@ async function transition(
 	group: string,
 	id: string,
 	action: string | undefined,
+	input?: unknown,
 ) {
 	if (group === "plans") {
 		if (action === "publish") return publishPlan(principal, { plan: id });
@@ -58,6 +62,18 @@ async function transition(
 		return retryDelivery(principal, id);
 	if (group === "webhooks" && action === "test")
 		return sendTestEvent(principal, id);
+	if (group === "webhooks" && action === "rotate")
+		return rotateEndpointSecret(principal, id);
+	if (group === "events" && action === "redeliver") {
+		const endpointId = (input as { endpointId?: unknown } | undefined)
+			?.endpointId;
+		if (typeof endpointId !== "string" || !endpointId)
+			throw new ServiceError(
+				"INVALID_INPUT",
+				"redeliver requires an endpointId",
+			);
+		return redeliverEvent(principal, id, endpointId);
+	}
 	return null;
 }
 
@@ -78,7 +94,13 @@ async function handle(
 			if (resource.length === 3) {
 				if (!id || req.method !== "POST")
 					return Response.json({ error: "Not found" }, { status: 404 });
-				const handled = await transition(principal, group, id, action);
+				// The redeliver transition names its target endpoint in the body;
+				// every other transition is fully described by the path.
+				const body =
+					group === "events" && action === "redeliver"
+						? await req.json().catch(() => ({}))
+						: undefined;
+				const handled = await transition(principal, group, id, action, body);
 				if (!handled)
 					return Response.json({ error: "Not found" }, { status: 404 });
 				return Response.json(handled, {

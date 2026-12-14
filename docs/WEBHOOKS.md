@@ -29,6 +29,7 @@ Payload (the exact bytes that are signed):
 
 ```json
 {
+  "schemaVersion": "1",
   "id": "evt_credits_0f1e…",
   "type": "credits.changed",
   "createdAt": "2026-11-16T12:00:00.000Z",
@@ -48,6 +49,12 @@ Payload (the exact bytes that are signed):
 `amount` is the signed credit delta. `balance` is the spendable balance after the
 movement. `amountMoney` (minor units) and `currency` are only set for a paid
 purchase. There are no Stripe ids, tokens, emails, or names in a payload.
+
+`schemaVersion` states the envelope's schema version (`"1"` from T071 onward).
+It is additive: a receiver that does not know the field ignores it, and one
+that does can reject an envelope it cannot parse instead of guessing. Bumping
+it is a breaking change and follows the contract artifact's versioning rules
+(T068).
 
 ## Headers
 
@@ -83,6 +90,36 @@ export function verify(rawBody: string, header: string, secret: string) {
 }
 ```
 
+**During a secret rotation the header can carry two `v1=` values** (space
+separated), one per secret. Verify against whichever secret you hold — the
+snippet above already does, because it checks the value it can compute. A
+receiver that has not picked up a new secret yet keeps verifying through the
+overlap window; see "Rotating a signing secret" below.
+
+## Rotating a signing secret
+
+`POST /api/v1/webhooks/:id/rotate` mints a new secret for an endpoint and
+returns it **once** (it is never readable afterwards). The old secret moves to
+a bounded overlap: for **24 hours** deliveries are signed with both secrets, so
+a receiver that has not redeployed yet still verifies. After the overlap the
+old value is cleared from the row and stops verifying.
+
+- Rotate from the dashboard or the REST API; the caller must own the endpoint.
+- Plan the redeploy inside the overlap. A receiver that only ever reads the
+  first `v1=` value should switch to "any `v1=` matches" before rotating.
+- Rotation does not change the event id, the payload, or the delivery history.
+
+## Replaying an event
+
+`POST /api/v1/events/:eventId/redeliver` with `{ "endpointId": "…" }` re-sends
+an already-recorded event to **another endpoint of the same creator** — the
+recovery path after a deleted or newly added receiver. It reuses the stored
+payload bytes and the event id verbatim, so a receiver that dedupes on
+`X-Litesubs-Event-Id` sees the same event, not a new purchase. Re-delivering to
+an endpoint that already has the event is a no-op (the unique
+`(endpoint_id, event_id)` index makes a second send impossible). The target
+endpoint must be active and subscribed to the event's type.
+
 ## Delivery and retries
 
 - Delivery is **best-effort at the moment of the ledger change**, inline. There
@@ -108,16 +145,20 @@ export function verify(rawBody: string, header: string, secret: string) {
 | PATCH | `/api/v1/webhooks/:id` | Rename, change URL/events, or enable/disable. |
 | DELETE | `/api/v1/webhooks/:id` | Delete an endpoint and its delivery history. |
 | POST | `/api/v1/webhooks/:id/test` | Send a test `credits.changed` event. |
+| POST | `/api/v1/webhooks/:id/rotate` | Rotate the signing secret; returns the new one **once**, old one verifies for 24h. |
 | GET | `/api/v1/deliveries` | Recent deliveries, filterable by `endpoint` and `status`. |
 | POST | `/api/v1/deliveries/:id/retry` | Re-send one failed delivery. |
+| POST | `/api/v1/events/:eventId/redeliver` | Replay a recorded event to another endpoint of the same creator. |
 
 URLs must be HTTPS. Loopback (`http://127.0.0.1`, `http://localhost`) is allowed
 so a receiver can be tested locally; nothing else over plaintext is accepted.
 
 ## Database
 
-- `webhook_endpoints` — per creator: name, URL, events, `active`, `signing_secret`.
-  `(creator_id, url)` is unique so two endpoints cannot double-deliver to one URL.
+- `webhook_endpoints` — per creator: name, URL, events, `active`, `signing_secret`,
+  and (after a rotation) `previous_signing_secret` + `previous_secret_expires_at`
+  for the bounded overlap. `(creator_id, url)` is unique so two endpoints cannot
+  double-deliver to one URL.
 - `webhook_deliveries` — one row per `(endpoint, event)`, unique on that pair so a
   duplicate emission resolves to the existing delivery. Stores the payload
   verbatim, status, attempt count, response status, and last error.

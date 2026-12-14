@@ -43,6 +43,8 @@ const MIGRATIONS = [
 	// only place the journal copy grows.
 	"drizzle/0025_rate_limit_entries.sql",
 	"drizzle/0026_creator_blocks.sql",
+	// T071 added a hand-written column migration (webhook secret rotation).
+	"drizzle/0027_webhook_secret_rotation.sql",
 ];
 
 /**
