@@ -1,5 +1,6 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { auth } from "@/lib/auth";
+import { credentialFailure } from "@/lib/credential-failure";
 import { mcpResource } from "@/lib/mcp-config";
 import {
 	CREATOR_SCOPES,
@@ -26,18 +27,25 @@ import {
  */
 export async function apiKeyPrincipal(key: string): Promise<Principal> {
 	const result = await auth.api.verifyApiKey({ body: { key } });
-	if (!result.valid || !result.key || result.key.configId !== "default")
-		throw new ServiceError("UNAUTHORIZED", "Invalid or expired API key", 401);
+	if (!result.valid || !result.key || result.key.configId !== "default") {
+		const failure = credentialFailure(
+			(result.error ?? { code: "INVALID_API_KEY" }) as {
+				code?: string;
+				details?: { tryAgainIn?: number };
+			},
+		);
+		throw new ServiceError(failure.code, failure.message, failure.status, {
+			...(failure.retryAfterSeconds !== undefined
+				? { retryAfterSeconds: failure.retryAfterSeconds }
+				: {}),
+		});
+	}
 
 	const permissions =
 		(result.key.permissions as Record<string, string[]> | null) ?? {};
 	const scopes = scopesFromPermissions(permissions);
 	if (scopes.length === 0)
-		throw new ServiceError(
-			"INSUFFICIENT_SCOPE",
-			"This key has no scopes",
-			403,
-		);
+		throw new ServiceError("INSUFFICIENT_SCOPE", "This key has no scopes", 403);
 	return {
 		kind: "apiKey",
 		creatorId: result.key.referenceId,
