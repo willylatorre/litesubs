@@ -82,19 +82,23 @@ What a key is, and every operation on it, proved at the HTTP boundary by
   plan reads. One creator's key can neither read nor list another creator's
   tenant.
 - **Expiry.** A key may carry an expiry; verification of an expired key is
-  refused with `401` and the row is deleted by the verifier.
+  refused with `401 KEY_EXPIRED` and the row is deleted by the verifier.
 - **Revoke.** Disabling the key (`enabled = false`, or delete) refuses the next
-  verification with `401` immediately.
+  verification immediately. It answers `401 INVALID_API_KEY` — the **same**
+  refusal as an unknown key, on purpose: distinguishing "revoked" from "never
+  issued" would confirm a key was once minted, which is an enumeration oracle.
+  The caller's action is identical either way (get a new key), so the ambiguity
+  costs nothing and closes the leak.
 - **Rotation** is revoke-then-create: a key's hash cannot be re-read, so there
   is no in-place "new secret, same key". Mint the replacement with the same
   scopes, verify it works, revoke the old one.
 - **Rate limits.** Two layers: a transport ceiling against key stuffing
-  (1000/min, `lib/auth.ts`) and a per-key window (`rate_limit_*` columns).
-  **Known gap:** a per-key rate refusal reaches the caller as `401`, because
-  `apiKeyPrincipal` collapses every verification failure; the plugin's own
-  `RATE_LIMITED` + `tryAgainIn` is discarded. T124's domain limits on the money
-  paths do answer `429` + `Retry-After`. Fixing the transport shape is a
-  follow-up, not part of T067.
+  (1000/min, `lib/auth.ts`) and a per-key window (`rate_limit_*` columns). Both
+  answer `429 RATE_LIMITED` with `Retry-After` when the delay is known — the
+  per-key window since **T280**; before that it surfaced as a generic `401`,
+  which made a rate-limited caller look like it had a bad key and retry
+  immediately. T124's domain limits on the money paths have always answered
+  `429` + `Retry-After`.
 
 ## The versioned contract (T068)
 
@@ -122,9 +126,11 @@ requires a version bump (`CONTRACT_VERSION`) and a new artifact tag.
 
 **What v1 does not include (stated in the artifact's `x-known-gaps`):**
 
-1. **Rate-limit status shape** — per-key window refusals surface as 401, not
-   429 (T067 follow-up owns the fix); money-path domain limits do answer
-   429 + `Retry-After`.
+1. **Credential failure shapes** — resolved by T280: a per-key rate refusal now
+   answers `429` with `Retry-After`, and an expired key reports `KEY_EXPIRED`. A
+   revoked key is still reported as `INVALID_API_KEY` rather than a distinct
+   code, deliberately — distinguishing it from an unknown key would confirm a
+   key was once minted.
 2. **Cursor pagination** — lists paginate with `limit`/`offset` only
    (limit 1–100, default 50). Cursor pagination is in the target contract
    (LITESUBS.md §3) but is a compatibility event owned by T070/T080.

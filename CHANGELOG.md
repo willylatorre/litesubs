@@ -12,6 +12,37 @@ All notable changes to this project will be documented in this file.
 > one that no longer holds says so inline. The live contract is
 > `docs/REFOCUS.md`.
 
+### Fixed
+- **Credential failures now carry their real status (T280).** Filed out of T067,
+  which proved the whole auth boundary and found that `apiKeyPrincipal`
+  collapsed **every** `verifyApiKey` failure into a generic `401 UNAUTHORIZED`.
+  The practical cost: a caller that exhausted its per-key rate window looked
+  like it had a bad key, so it retried immediately — the exact loop a
+  `Retry-After` exists to prevent. The better-auth plugin already distinguished
+  the cases (`KEY_DISABLED`, `KEY_EXPIRED`, `INVALID_API_KEY`, and `RATE_LIMITED`
+  with `tryAgainIn`); the surface threw the distinction away. Now a rate refusal
+  answers **429 with `Retry-After`** (the plugin's milliseconds converted to
+  seconds, and `errorResponse`'s existing range guard still applies), an expired
+  key reports `KEY_EXPIRED`, and everything else — including a **revoked** key —
+  stays `401 INVALID_API_KEY`. The mapping lives in a new pure module,
+  `lib/credential-failure.ts`, because `lib/principal.ts` initialises Better
+  Auth at load and could not be unit-tested without a database (the same reason
+  `webhook-events.ts` is separate from its service). **The enumeration oracle is
+  held deliberately:** a revoked key is *not* given a distinct code, because
+  telling "revoked" from "never issued" would confirm a key was once minted. The
+  caller's action is identical either way, so the ambiguity costs nothing. The
+  contract's error catalog dropped `KEY_DISABLED` (it is no longer surfaced),
+  reworded `UNAUTHORIZED`/`RATE_LIMITED`/`INVALID_API_KEY`, and replaced the
+  `rate-limit-status` known gap with `credential-failure-shapes` stating what is
+  resolved and what stays ambiguous on purpose. **Proof:** `lib/
+  credential-failure.test.ts` (6 pure cases) plus the HTTP-level cases in
+  `lib/credentials.integration.test.ts` — the rate case now asserts **429 +
+  `Retry-After` + `RATE_LIMITED`** where it previously pinned a 401, and a new
+  case asserts a revoked key is byte-identical in status and code to an unknown
+  one (11/11 through the real handler). **Mutation-checked twice:** collapsing
+  the mapping fails exactly the two rate cases; giving `KEY_DISABLED` its own
+  code fails exactly the oracle case.
+
 ### Added
 - **Contract release and pin tooling (T080/LS016).** T068 published the contract
   artifact and proved it regenerates deterministically, but nothing verified a
