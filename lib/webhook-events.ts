@@ -30,8 +30,17 @@ export const TIMESTAMP_HEADER = "X-Litesubs-Timestamp";
 /**
  * The event envelope. Kept deliberately small: identity, money, and the
  * resulting balance. No Stripe ids, tokens, emails, or names ever appear here.
+ *
+ * `schemaVersion` is additive and present from version "1" onward: a receiver
+ * that does not know the field ignores it, and one that does can reject an
+ * envelope it cannot parse instead of guessing. Bumping it is a breaking
+ * change and requires a contract artifact version bump (T068's rules).
  */
+export const WEBHOOK_ENVELOPE_SCHEMA_VERSION = "1";
+
 export type WebhookEvent = {
+	/** Envelope schema version; see WEBHOOK_ENVELOPE_SCHEMA_VERSION. */
+	schemaVersion: string;
 	/** Stable across retries; the receiver's dedupe key. */
 	id: string;
 	type: WebhookEventType;

@@ -790,6 +790,16 @@ export const webhookEndpoints = pgTable(
 		url: text("url").notNull(),
 		/** `whsec_…`; never returned by a read, only once when created. */
 		signingSecret: text("signing_secret").notNull(),
+		/**
+		 * The secret a rotation replaced, kept only so deliveries signed with it
+		 * during the overlap window still verify. Null until the first rotation,
+		 * and cleared when the overlap expires. Never returned by a read.
+		 */
+		previousSigningSecret: text("previous_signing_secret"),
+		/** When `previousSigningSecret` stops verifying. Null when unused. */
+		previousSecretExpiresAt: timestamp("previous_secret_expires_at", {
+			withTimezone: true,
+		}),
 		/** Event types this endpoint subscribed to. */
 		events: text("events").array().notNull(),
 		active: boolean("active").default(true).notNull(),
