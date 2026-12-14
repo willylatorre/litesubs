@@ -13,6 +13,25 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **Contract release and pin tooling (T080/LS016).** T068 published the contract
+  artifact and proved it regenerates deterministically, but nothing verified a
+  consumer runs the version it thinks, and nothing stopped a breaking change from
+  shipping unnoticed. New `scripts/verify-contract-pin.mts` verifies a vendored
+  copy against `CHECKSUMS` (sha256 per file + version), failing on any tamper,
+  truncation, or drift — proven by passing on the published copy and failing on a
+  deliberately tampered one. New `lib/contract-compat.test.ts` is the
+  compatibility gate: a **structural** comparison over `paths` and `x-error-codes`
+  that **accepts additive changes** (new endpoint, new field) and **rejects
+  breaking ones** (removed/renamed path or method, changed error status, removed
+  error code), plus pin integrity against a fresh regeneration. New
+  `docs/CONTRACT-RELEASES.md` states the release + pin procedure, the
+  compatibility rules, and what the pin does and does not prove (integrity, not
+  call-site conformance). **Mutation-checked twice:** inverting the additive
+  expectation fails exactly the additive case; neutering the classifier fails
+  exactly the four breaking cases. No database, no network, no live Stripe call —
+  these are pure artifact tests. The Plannerie-side pin (vendoring the contract
+  with a source-commit PIN and a verification) is Phase 2, committed separately
+  in the Plannerie repo.
 - **The trusted business projection, proved at the read surface (T078/LS014).**
   The read APIs already existed and the transaction view's Stripe-identifier
   exclusion was already proved; what the acceptance named and did not exist was
