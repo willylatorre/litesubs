@@ -24,7 +24,7 @@
     "method": "GET",
     "path": "/api/v1/customers",
     "responseFields": {
-      "(array)": "CustomerView[] — id, userId, user, credits, money, enrollments"
+      "(array)": "CustomerView[] — id, userId, externalId, user, credits, money, enrollments, asOf, updatedAt"
     },
     "scopes": [
       "customers:read"
