@@ -503,7 +503,13 @@ async function handleCheckoutExpired(
 	}
 }
 
-async function handleAccountUpdated(
+/**
+ * Exported for the integration test (`lib/connect-webhook.integration.test.ts`),
+ * which drives this handler directly: the route's `POST` reads the signature
+ * from Next's request-scoped `headers()`, which is unavailable outside a real
+ * request. The handler body is unchanged; this only widens its visibility.
+ */
+export async function handleAccountUpdated(
 	account: Stripe.Account,
 	eventId: string,
 	livemode: boolean,

@@ -13,6 +13,30 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **The money model is stated, and the `account.updated` webhook is proved (T075/LS011).**
+  The P0 money-trust task. Most of the machinery already shipped (readiness
+  derivation requiring `charges_enabled` **and** `card_payments` and no Stripe
+  disable reason; full-snapshot `account.updated` handling; country/currency
+  tracking), but two acceptance clauses were unproven and one was undocumented.
+  **New `docs/MONEY-MODEL.md`** states the model D018 decided: Stripe Connect is
+  the single supported seller-payout provider; no provider menu, no plugin, no
+  second ledger; x402 is not a payout provider; "supported countries/currencies"
+  means whatever Stripe supports for the creator's account (no platform matrix,
+  which would be a second source of truth); restricted/disabled behavior; and the
+  explicit **no custodial balance, no manual payout promise** — payouts are
+  Stripe's, on the creator's connected account. Linked from `docs/INTEGRATION.md`.
+  **New `lib/connect-webhook.integration.test.ts`** (6 cases) drives the real
+  `handleAccountUpdated` handler: a full snapshot makes the account sellable and
+  a **replay is a no-op** (the handler applies Stripe's full snapshot as-is, so
+  idempotency is inherent — pinned, not assumed); an unknown account is a 200
+  no-op that never inserts; `charges_enabled` without `card_payments` is **not**
+  sellable; a `rejected.*` disable reason restricts even a capabilities-active
+  account; country/currency sync. The handler is exported for the test (the route's
+  `POST` reads Next's request-scoped `headers()`, unavailable in a test) — the
+  handler body is unchanged. **Mutation-checked:** removing the `card_payments`
+  capability check fails exactly the capability cases in both the webhook and
+  readiness suites. No live Stripe call: the handler takes a `Stripe.Account`
+  object, which the test constructs.
 - **Agent-surface authorization model recorded, and the audience rule proved (T072/LS008).**
   The MCP tool surface already shipped (18 thin tools over the same services,
   scope-gated, structured errors); what the acceptance required and did not
