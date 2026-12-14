@@ -13,6 +13,27 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **Agent-surface authorization model recorded, and the audience rule proved (T072/LS008).**
+  The MCP tool surface already shipped (18 thin tools over the same services,
+  scope-gated, structured errors); what the acceptance required and did not
+  exist was the **record** of the authorization model with its consequences, and
+  proof that a token minted for another audience is rejected. `docs/MCP.md` now
+  carries an "Authorization model" section: both supported transports (OAuth
+  2.1 resource server with metadata/JWKS/PKCE/CIMD, and static `x-api-key`
+  credentials reusing the T067 scopes) with the static-credential consequences
+  stated verbatim (no DCR, no consent screen, manual entry, no OAuth-only
+  clients); the audience rule bound to `mcpResource` with the no-token-passthrough
+  requirement; the financial-mutation rule (`consume_credits` API-key-only,
+  idempotency required, **no interactive approval flow exists** — stated, not
+  implied); the thin-wrapper/no-second-ledger statement; and the deliberate
+  **no-CLI** decision with the shape a future CLI would take. New
+  `lib/mcp-audience.integration.test.ts` runs the real OAuth flow twice against
+  the real provider — bound to the MCP resource (accepted, 200) and to a foreign
+  resource (refused with the RFC 9728 `WWW-Authenticate` challenge) — proving
+  the endpoint enforces the audience binding rather than accepting any
+  validly-signed token. **Mutation-checked:** bypassing the OAuth audience check
+  in `withPrincipal` fails the test. The tool set is unchanged (`lib/mcp-schema.test.ts`
+  still pins the same 18 tools); no endpoint, schema, or migration changed.
 - **Signed commerce events: versioned envelope, secret rotation, and replay (T071/LS007).**
   Outgoing webhooks already signed, recorded, tenant-scoped, and manually
   retryable; what was missing against the acceptance was the envelope version,
