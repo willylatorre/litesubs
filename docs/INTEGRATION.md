@@ -18,6 +18,14 @@ Consequence: nothing in liteSubs may assume Plannerie. No `plannerie` columns, n
 branching on the caller's product, no Plannerie-shaped response. The only shared
 thing is the API contract and the brand attribution.
 
+## Money model
+
+Stripe Connect is the single supported seller-payout provider; liteSubs holds no
+custodial balance and makes no manual payout promise. The full statement — what
+"supported countries/currencies" means here, how restricted accounts behave, and
+why there is no provider menu — is in [`docs/MONEY-MODEL.md`](./MONEY-MODEL.md)
+(T075/LS011, recording D018).
+
 ## The flow: "connect liteSubs" with one API key
 
 A liteSubs API key already carries the scopes it was minted for, so one pasted
