@@ -291,7 +291,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 			"Enrolled customers with per-plan balances and money paid (offset pagination).",
 		response: {
 			"(array)":
-				"CustomerView[] — id, userId, user, credits, money, enrollments",
+				"CustomerView[] — id, userId, externalId, user, credits, money, enrollments, asOf, updatedAt",
 		},
 	},
 	{
@@ -581,6 +581,11 @@ export const KNOWN_GAPS = [
 		id: "webhook-delivery-model",
 		statement:
 			"Outgoing webhook delivery is inline at the business write, with every attempt recorded and manual retry only. There is deliberately no scheduler or automatic retry (lib/services/webhooks.ts design rules); a failed delivery stays in status 'failed' and is re-sent from the dashboard or POST /webhooks/:id/test. T071 added the versioned envelope (schemaVersion), secret rotation with a 24h overlap, and event replay (POST /events/:eventId/redeliver).",
+	},
+	{
+		id: "business-projection",
+		statement:
+			"The read projection (T078) exposes externalId — a stable per-(creator, learner) reference distinct from the learner's account id — and asOf on balance reads. asOf is the read instant, because the balance is derived at read; there is no balance cache, so asOf does not imply one. Booking status is not part of the projection: booking lives in Plannerie (REFOCUS), and liteSubs has no booking surface to project.",
 	},
 ] as const;
 

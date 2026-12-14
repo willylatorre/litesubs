@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	and,
 	desc,
@@ -22,6 +23,31 @@ import { usableBalances } from "./credit-balance";
 import { pageInput, resolvePlan } from "./plans";
 import { type Principal, requireScope, ServiceError } from "./principal";
 import { moneyByCurrency } from "./reporting";
+
+/**
+ * T078 — the external customer reference a platform stores.
+ *
+ * The acceptance requires "external customer IDs distinct from P learner IDs":
+ * the id a platform keeps for a customer must not be the liteSubs account id,
+ * which doubles as the learner's login identity (D019: the customer is a
+ * commerce counterparty, never a Plannerie user). This derives a stable, opaque
+ * reference from (creator, learner) so the same learner maps to the same
+ * external id for a given creator, but the id is neither the account id nor
+ * reversible to it without the creator's scope.
+ *
+ * Derived, not stored: a deterministic hash keeps the projection stateless and
+ * avoids a migration. It is per-creator on purpose — the same learner is a
+ * different customer to a different creator, and the ids must not correlate.
+ */
+export function externalCustomerId(
+	creatorId: string,
+	learnerId: string,
+): string {
+	return `cus_ext_${createHash("sha256")
+		.update(`${creatorId}:${learnerId}`)
+		.digest("base64url")
+		.slice(0, 24)}`;
+}
 
 export async function resolveCustomer(
 	principal: Principal,
@@ -208,6 +234,11 @@ export async function listCustomers(principal: Principal, input: unknown = {}) {
 			return {
 				id: customer.id,
 				userId: customer.id,
+				/**
+				 * T078 — the stable external reference a platform stores, distinct
+				 * from the learner's account id. See `externalCustomerId`.
+				 */
+				externalId: externalCustomerId(principal.creatorId, customer.id),
 				user: customer,
 				credits: owned.reduce((sum, row) => sum + row.credits, 0),
 				/** Confirmed money this customer paid this creator, per currency. */
@@ -223,6 +254,13 @@ export async function listCustomers(principal: Principal, input: unknown = {}) {
 					credits: row.credits,
 					billingSubscription: row.billingSubscription,
 				})),
+				/**
+				 * T078 — when this balance was computed. The balance is derived at
+				 * read, so this is the read instant; it lets a consumer judge the
+				 * staleness of a value it cached, without implying a cache that does
+				 * not exist.
+				 */
+				asOf: new Date().toISOString(),
 				updatedAt: new Date(
 					owned.length
 						? Math.max(...owned.map((row) => row.updatedAt.getTime()))
@@ -286,6 +324,17 @@ export async function getCustomer(principal: Principal, identifier: string) {
 	}
 	return {
 		customer,
+		/**
+		 * T078 — the stable external reference a platform stores, distinct from
+		 * the learner's account id. See `externalCustomerId`.
+		 */
+		externalId: externalCustomerId(principal.creatorId, customer.id),
+		/**
+		 * T078 — when this balance was computed. Derived at read; lets a consumer
+		 * judge the staleness of a cached value without implying a cache that does
+		 * not exist.
+		 */
+		asOf: new Date().toISOString(),
 		money: await moneyByCurrency({
 			kind: "customer",
 			id: customer.id,
