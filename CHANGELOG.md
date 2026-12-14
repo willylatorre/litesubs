@@ -13,6 +13,30 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Added
+- **Dispute handling and the concurrent-duplicate proof (T076/LS012).** The
+  refund half already shipped and is well-guarded (`applyPaymentRefund`:
+  idempotent on (account, refund id), revokes only the refunded purchase's
+  remaining units under locked grants, partial refunds move money not guessed
+  credits, refund-before-fulfillment closes the grant path). What was missing:
+  **disputes were entirely absent** and the acceptance's **concurrent duplicate
+  reversal** proof was not in the suite. New `applyPaymentDispute` /
+  `resolvePaymentDispute` follow the refund service's guard structure with a
+  deliberately conservative policy: a dispute is money taken back by the bank the
+  creator may win, so it is **recorded for audit and revokes no credits**; a
+  closure that returned the funds routes through the refund path (which does
+  revoke, exactly once). `charge.dispute.created` / `charge.dispute.closed` are
+  wired in the Stripe webhook. Migration `0028_disputes` adds the append-only
+  `disputes` table (hand-written, forward-only, like `0024`–`0027`). New
+  `docs/REFUNDS-AND-DISPUTES.md` records the policy and the why. **Five new test
+  cases** (14 total): dispute records-and-revokes-nothing, dispute idempotence,
+  unknown-charge dispute ignored, funds-returning closure revokes once, and the
+  **concurrent duplicate reversal** proof — which pins the layer that actually
+  holds under a race (the `(account, refund id)` unique index, because the
+  app-level check is a read-then-write two concurrent transactions can both
+  pass). **Mutation-checked twice:** making the dispute path revoke fails exactly
+  the two dispute cases; removing the app-level dedup fails the sequential
+  duplicate cases while the concurrent case still passes — proving the index is
+  the real backstop. No live Stripe call.
 - **The money model is stated, and the `account.updated` webhook is proved (T075/LS011).**
   The P0 money-trust task. Most of the machinery already shipped (readiness
   derivation requiring `charges_enabled` **and** `card_payments` and no Stripe

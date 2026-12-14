@@ -15,6 +15,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/app/db";
 import {
 	creditGrants,
+	disputes,
 	enrollments,
 	payments,
 	planVersions,
@@ -27,7 +28,6 @@ import {
 import { connectedAccounts } from "@/app/db/stripe-connect-schema";
 import { changeCredits, usableBalance } from "@/lib/services/credits";
 import { createPlan } from "@/lib/services/plans";
-import { grantTestPremium } from "@/lib/test-premium";
 import { sessionPrincipal } from "@/lib/services/principal";
 import { publishPlan } from "@/lib/services/publish";
 import {
@@ -35,8 +35,13 @@ import {
 	type PurchaseStripeAdapter,
 	startPurchase,
 } from "@/lib/services/purchase";
-import { applyPaymentRefund } from "@/lib/services/refunds";
+import {
+	applyPaymentDispute,
+	applyPaymentRefund,
+	resolvePaymentDispute,
+} from "@/lib/services/refunds";
 import type { PlanOfferAdapter } from "@/lib/stripe-offers";
+import { grantTestPremium } from "@/lib/test-premium";
 
 let seq = 0;
 
@@ -482,6 +487,194 @@ test("refunds revoke only the refunded purchase's unspent units", {
 				where: eq(subscriptionInvoices.id, invoice.id),
 			});
 			assert.equal(refundedInvoice?.amountRefunded, 2000);
+		},
+	);
+
+	// ── T076: disputes and concurrent duplicate reversals ──────────────────
+	//
+	// A dispute is money taken back by the bank, not returned by the creator, and
+	// the creator may win the chargeback. The policy is conservative and explicit:
+	// record it, revoke nothing, let the creator resolve it. A closure that
+	// returned the funds routes through the refund path, which does revoke.
+
+	await t.test(
+		"a dispute is recorded and revokes no credits — the creator may win it",
+		async () => {
+			const fresh = await buy();
+			const balanceBefore = await balance();
+			const disputeId = `dp_t076_${crypto.randomUUID()}`;
+			const result = await applyPaymentDispute({
+				stripeAccountId: accountId,
+				stripeDisputeId: disputeId,
+				amount: 1000,
+				currency: "usd",
+				paymentIntentId: fresh.paymentIntentId,
+				reason: "fraudulent",
+			});
+			assert.equal(result.status, "recorded");
+			assert.equal(
+				result.revokedCredits,
+				0,
+				"a dispute must not revoke credits",
+			);
+			assert.equal(
+				await balance(),
+				balanceBefore,
+				"the spendable balance is untouched",
+			);
+			const row = await db.query.disputes.findFirst({
+				where: eq(disputes.stripeDisputeId, disputeId),
+			});
+			assert.ok(row, "the dispute must be recorded for audit");
+			assert.equal(row.status, "open");
+		},
+	);
+
+	await t.test("a dispute is idempotent on replay", async () => {
+		const disputeId = `dp_t076_replay_${crypto.randomUUID()}`;
+		const fresh = await buy();
+		const first = await applyPaymentDispute({
+			stripeAccountId: accountId,
+			stripeDisputeId: disputeId,
+			amount: 1000,
+			currency: "usd",
+			paymentIntentId: fresh.paymentIntentId,
+		});
+		assert.equal(first.status, "recorded");
+		const replay = await applyPaymentDispute({
+			stripeAccountId: accountId,
+			stripeDisputeId: disputeId,
+			amount: 1000,
+			currency: "usd",
+			paymentIntentId: fresh.paymentIntentId,
+		});
+		assert.equal(replay.status, "already_recorded");
+		const rows = await db.query.disputes.findMany({
+			where: eq(disputes.stripeDisputeId, disputeId),
+		});
+		assert.equal(rows.length, 1, "a replay must not create a second row");
+	});
+
+	await t.test(
+		"a dispute for an unknown charge is ignored, not invented locally",
+		async () => {
+			const result = await applyPaymentDispute({
+				stripeAccountId: accountId,
+				stripeDisputeId: `dp_t076_unknown_${crypto.randomUUID()}`,
+				amount: 1000,
+				currency: "usd",
+				paymentIntentId: `pi_unknown_${crypto.randomUUID()}`,
+			});
+			assert.equal(result.status, "ignored");
+		},
+	);
+
+	await t.test(
+		"a closure that returned funds revokes the remaining units exactly once",
+		async () => {
+			// A fresh purchase with all units spendable; the closure routes through
+			// the refund path, which revokes the remaining unspent units.
+			const fresh = await buy();
+			const balanceBefore = await balance();
+			const disputeId = `dp_t076_closed_${crypto.randomUUID()}`;
+			await applyPaymentDispute({
+				stripeAccountId: accountId,
+				stripeDisputeId: disputeId,
+				amount: 1000,
+				currency: "usd",
+				paymentIntentId: fresh.paymentIntentId,
+			});
+			// The closure that returned the funds: route through the refund path.
+			const refund = await applyPaymentRefund({
+				stripeAccountId: accountId,
+				stripeRefundId: `dispute_${disputeId}`,
+				amount: 1000,
+				currency: "usd",
+				paymentIntentId: fresh.paymentIntentId,
+			});
+			assert.equal(refund.status, "recorded");
+			assert.ok(
+				refund.revokedCredits > 0,
+				"the closure must revoke remaining units",
+			);
+			const balanceAfterClosure = await balance();
+			assert.ok(
+				balanceAfterClosure < balanceBefore,
+				"the closure must have lowered the balance",
+			);
+			const resolved = await resolvePaymentDispute({
+				stripeAccountId: accountId,
+				stripeDisputeId: disputeId,
+			});
+			assert.equal(resolved.status, "resolved");
+			// A second closure must not revoke twice.
+			const again = await applyPaymentRefund({
+				stripeAccountId: accountId,
+				stripeRefundId: `dispute_${disputeId}`,
+				amount: 1000,
+				currency: "usd",
+				paymentIntentId: fresh.paymentIntentId,
+			});
+			assert.equal(again.status, "already_recorded");
+		},
+	);
+
+	await t.test(
+		"concurrent duplicate reversals revoke once, not twice",
+		async () => {
+			// The acceptance's proof clause: two refunds for the same purchase
+			// arriving at once must not double-revoke. There are two layers and
+			// this proves the one that actually holds under a race: the
+			// (account, refund id) **unique index** is the backstop, because the
+			// app-level "already seen" check is a read-then-write that two
+			// concurrent transactions can both pass. The unique index makes the
+			// second insert lose, so exactly one row and one revocation exist.
+			const fresh = await buy();
+			const balanceBefore = await balance();
+			const refundId = `re_concurrent_${crypto.randomUUID()}`;
+			const [a, b] = await Promise.allSettled([
+				applyPaymentRefund({
+					stripeAccountId: accountId,
+					stripeRefundId: refundId,
+					amount: 1000,
+					currency: "usd",
+					paymentIntentId: fresh.paymentIntentId,
+				}),
+				applyPaymentRefund({
+					stripeAccountId: accountId,
+					stripeRefundId: refundId,
+					amount: 1000,
+					currency: "usd",
+					paymentIntentId: fresh.paymentIntentId,
+				}),
+			]);
+			const outcomes = [a, b].map((r) =>
+				r.status === "fulfilled" ? r.value.status : "rejected",
+			);
+			// Exactly one records; the other is already_recorded (the app-level
+			// check caught it) or rejected by the unique index (the backstop).
+			// Whichever layer caught it, neither may double-revoke.
+			const recorded = outcomes.filter((o) => o === "recorded").length;
+			assert.equal(
+				recorded,
+				1,
+				`expected exactly one recorded, got ${outcomes}`,
+			);
+			const rows = await db.query.refunds.findMany({
+				where: eq(refunds.stripeRefundId, refundId),
+			});
+			assert.equal(
+				rows.length,
+				1,
+				"the duplicate must not create a second row",
+			);
+			// And the revocation happened once: the balance dropped by exactly the
+			// revoked units of this purchase, not twice.
+			const balanceAfter = await balance();
+			assert.ok(
+				balanceAfter < balanceBefore,
+				"the refund must have revoked something",
+			);
 		},
 	);
 

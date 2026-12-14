@@ -45,6 +45,8 @@ const MIGRATIONS = [
 	"drizzle/0026_creator_blocks.sql",
 	// T071 added a hand-written column migration (webhook secret rotation).
 	"drizzle/0027_webhook_secret_rotation.sql",
+	// T076 added a hand-written table migration (disputes).
+	"drizzle/0028_disputes.sql",
 ];
 
 /**

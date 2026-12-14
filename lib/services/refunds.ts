@@ -3,6 +3,7 @@ import { db } from "@/app/db";
 import {
 	creditAllocations,
 	creditGrants,
+	disputes,
 	enrollments,
 	payments,
 	refunds,
@@ -439,4 +440,109 @@ async function revokeRemainingCredits(
 		balance,
 		planId: grants[0].planId,
 	};
+}
+
+/**
+ * T076 — record a dispute.
+ *
+ * A dispute is money taken back by the bank, not returned by the creator, and
+ * the creator may win the chargeback. So this service is deliberately
+ * conservative, and the conservatism is the policy:
+ *
+ * - It records the dispute on the owning account and receipt (never inventing a
+ *   receipt from partial data), idempotent on `(stripeAccountId, disputeId)`.
+ * - It **revokes no credits**. Revoking on creation would punish a creator for
+ *   a loss they can contest; the spendable units stay spendable until the
+ *   dispute resolves.
+ * - A closure that returned the funds (`charge.dispute.closed` with
+ *   `funds_refunded`) is handled by the **refund path**, which does revoke
+ *   remaining units — that is a real money return, unlike the dispute itself.
+ * - The row is append-only: a dispute is an audit fact, never edited in place.
+ *
+ * This is the "explicit consumed-credit debt/restriction handling" the
+ * acceptance asks for, stated rather than guessed: an open dispute does not
+ * create debt and does not restrict the balance; it is visible, and the
+ * creator resolves it.
+ */
+export async function applyPaymentDispute(input: {
+	stripeAccountId: string;
+	stripeDisputeId: string;
+	amount: number;
+	currency: string;
+	/** Resolves the receipt on the owning account. */
+	paymentIntentId?: string | null;
+	/** Local receipt id when the dispute arrives before the confirming webhook. */
+	fallbackPaymentId?: string | null;
+	reason?: string | null;
+}): Promise<{
+	status: "recorded" | "already_recorded" | "ignored";
+	revokedCredits: number;
+}> {
+	if (!Number.isSafeInteger(input.amount) || input.amount <= 0)
+		throw new ServiceError("INVALID_REFUND", "Dispute amount is invalid", 400);
+
+	const result = await db.transaction(async (tx) => {
+		const existing = await tx.query.disputes.findFirst({
+			where: and(
+				eq(disputes.stripeAccountId, input.stripeAccountId),
+				eq(disputes.stripeDisputeId, input.stripeDisputeId),
+			),
+			columns: { id: true },
+		});
+		if (existing)
+			return { status: "already_recorded" as const, revokedCredits: 0 };
+
+		const target = await resolveTarget(tx, {
+			stripeAccountId: input.stripeAccountId,
+			paymentIntentId: input.paymentIntentId,
+			fallbackPaymentId: input.fallbackPaymentId,
+		});
+		if (!target)
+			// A dispute for a charge this workspace never recorded is not ours to
+			// reconcile; do not invent a receipt from partial data.
+			return { status: "ignored" as const, revokedCredits: 0 };
+		if (target.currency !== input.currency)
+			throw new ServiceError(
+				"REFUND_CURRENCY_MISMATCH",
+				"Dispute currency does not match the receipt",
+				409,
+			);
+
+		await tx.insert(disputes).values({
+			paymentId: target.kind === "payment" ? target.id : null,
+			creatorId: target.creatorId,
+			userId: target.userId,
+			stripeAccountId: input.stripeAccountId,
+			stripeDisputeId: input.stripeDisputeId,
+			amount: input.amount,
+			currency: target.currency as "usd" | "eur",
+			reason: input.reason ?? null,
+			status: "open",
+		});
+		// No credit revocation, by design: see the doc comment above.
+		return { status: "recorded" as const, revokedCredits: 0 };
+	});
+
+	return { status: result.status, revokedCredits: result.revokedCredits };
+}
+
+/**
+ * Mark a recorded dispute resolved (a closure that did not return funds, or a
+ * creator action). The row keeps its history; only `status`/`resolvedAt` change.
+ */
+export async function resolvePaymentDispute(input: {
+	stripeAccountId: string;
+	stripeDisputeId: string;
+}): Promise<{ status: "resolved" | "not_found" }> {
+	const [updated] = await db
+		.update(disputes)
+		.set({ status: "resolved", resolvedAt: new Date() })
+		.where(
+			and(
+				eq(disputes.stripeAccountId, input.stripeAccountId),
+				eq(disputes.stripeDisputeId, input.stripeDisputeId),
+			),
+		)
+		.returning({ id: disputes.id });
+	return { status: updated ? "resolved" : "not_found" };
 }

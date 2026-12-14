@@ -449,6 +449,55 @@ export const refunds = pgTable(
 );
 
 /**
+ * T076 — a dispute is money taken back by the bank, not returned by the
+ * creator. This row records that it happened, on which account and receipt, so
+ * the creator can see and resolve it. The credit effect is deliberately zero
+ * until the creator resolves it: a funds-refunded closure routes through the
+ * refund path (which does revoke remaining units), and an open dispute never
+ * revokes on its own — the creator may win the chargeback. Append-only by
+ * design: a dispute is an audit fact, never edited.
+ */
+export const disputes = pgTable(
+	"disputes",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		/** Set for a one-time pack receipt; null when the dispute predates a local receipt. */
+		paymentId: text("payment_id").references(() => payments.id, {
+			onDelete: "cascade",
+		}),
+		creatorId: text("creator_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		stripeAccountId: text("stripe_account_id").notNull(),
+		/** Stripe's dispute id; the idempotency boundary with the refund id. */
+		stripeDisputeId: text("stripe_dispute_id").notNull(),
+		amount: integer("amount").notNull(),
+		currency: currencyEnum("currency").notNull(),
+		reason: text("reason"),
+		/** `open` until Stripe reports a closure; never edited in place after. */
+		status: text("status").notNull().default("open"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+	},
+	(table) => [
+		uniqueIndex("dispute_account_id_unique").on(
+			table.stripeAccountId,
+			table.stripeDisputeId,
+		),
+		index("dispute_payment_idx").on(table.paymentId),
+		index("dispute_creator_idx").on(table.creatorId),
+		check("dispute_amount_positive", sql`${table.amount} > 0`),
+	],
+);
+
+/**
  * Stripe billing identity for a monthly plan. Stripe remains authoritative for
  * recurring billing; the local row records the owning account, purchased terms,
  * and the paid-through boundary needed to expire the current allowance.
