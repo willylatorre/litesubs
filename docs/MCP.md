@@ -311,6 +311,57 @@ the cross-tool rules: suggested tool order, major-vs-minor price units, the
 idempotency-key convention, and the consumption/OAuth split. Clients show it to
 the model once, so keep the opening paragraph self-contained.
 
+## Authorization model (T072/LS008 record)
+
+The acceptance for the agent surface requires the authorization model to be
+**recorded with its consequences**. This is that record.
+
+**Two transports are supported, and both are first-class:**
+
+1. **OAuth 2.1 as an MCP resource server** — for interactive clients and agents
+   that speak the OAuth discovery path. Protected-resource metadata
+   (`/.well-known/oauth-protected-resource/api/mcp`), authorization-server
+   metadata, JWKS, PKCE, and CIMD client identification. Open dynamic client
+   registration is **disabled** on purpose: `/register` would mint
+   creator-scoped clients without authentication, so DCR-only clients (Cursor,
+   Gemini CLI, Copilot Studio) are unsupported until a fixed `client_id` is
+   deliberately registered.
+2. **Static `x-api-key` credentials** — for server integrations and agents that
+   cannot do OAuth. A key reuses the T067 scopes (`{resource: [action]}` map,
+   read off the stored key, never from the request). **Consequences, stated
+   per LITESUBS.md §LS008:** no dynamic client registration, no consent screen,
+   manual credential entry by the user, and no support for clients that only
+   speak the OAuth discovery path. This is a support and rotation burden to
+   state honestly, not a shortcut to skip the scope model.
+
+**Audience rule (load-bearing).** The MCP endpoint binds its OAuth audience to
+`mcpResource` (`lib/mcp-config.ts`, overridable with `MCP_RESOURCE_URL`). A
+token minted for a **different resource** is rejected with the RFC 9728
+`WWW-Authenticate` challenge, proved by `lib/mcp-audience.integration.test.ts`
+through the real OAuth flow and the real endpoint. Never forward a caller's
+token upstream, and never accept a token issued for another audience.
+
+**Financial mutation.** `consume_credits` is the only financial mutation and is
+deliberately narrow: API-key-only (`credits:consume` is refused to OAuth), a
+required `idempotency_key`, `dry_run` support, and before/after balances. There
+is **no interactive approval flow** — none is implemented, and inventing one
+for a product with no users would be surface without a consumer. The control
+that exists is the scope gate plus idempotency; the record says so rather than
+implying an approval step.
+
+**Thin wrappers, no second ledger.** Every tool delegates to the same service
+functions the REST API uses (`lib/mcp-tools.ts` → `lib/services/*`), so
+authorization, idempotency, rate limits, and audit rules are identical by
+construction. No tool contains business logic, and no tool exposes arbitrary
+SQL or admin repair.
+
+**No CLI.** The backlog names an "agent/CLI/MCP" surface; the CLI half is
+deliberately not built. Every tool already has an HTTP equivalent, the proof
+clause only requires that wrappers contain no second business ledger (satisfied
+by the thin wrappers above), and a CLI at zero users is maintenance without a
+consumer. If one is ever needed it is a `fetch` wrapper over `/api/v1` with the
+same credential handling — a follow-up task, not a reason to rebuild the tools.
+
 ## Domain rules
 
 A **plan** holds editable service identity (name and description). Its commercial
