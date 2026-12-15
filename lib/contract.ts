@@ -338,12 +338,13 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		method: "POST",
 		scopes: ["customers:write"],
 		summary:
-			"Start a headless prepaid-pack checkout (T073). Same money path as the dashboard, with a customer-reference buyer and an allowlisted return URL. Price, currency, and creator come from the stored published plan, never the request.",
+			"Start headless checkout using a customer reference and an allowlisted return URL. When expectedPlanVersionId is supplied, pin a prepaid or monthly offer and apply a short lesson reservation window. Commercial terms always come from the stored plan.",
 		input: z.object({
 			planId: z.string().min(1),
 			customerId: z.string().min(1).optional(),
 			customerEmail: z.string().min(1).optional(),
 			returnUrl: z.string().min(1).optional(),
+			expectedPlanVersionId: z.string().min(1).optional(),
 		}),
 		response: {
 			status: "string — 'checkout'",
@@ -355,6 +356,19 @@ export const ENDPOINTS: readonly Endpoint[] = [
 			keyField: "(the payment row id anchors the Stripe idempotency key)",
 			fingerprint: [],
 			note: "Each call creates one pending receipt and one Checkout Session; the receipt id is the Stripe idempotency key, so a retried session creation reuses the original.",
+		},
+	},
+	{
+		path: "/checkouts/:id",
+		method: "GET",
+		scopes: ["customers:write"],
+		summary:
+			"Read a creator-owned checkout receipt after payment webhook processing.",
+		response: {
+			status: "pending | paid | failed | expired | refunded",
+			customerId: "string",
+			planId: "string",
+			fulfilledAt: "ISO timestamp or null",
 		},
 	},
 	{
@@ -539,7 +553,8 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		response: {
 			findings:
 				"Finding[] — { kind: payment_stuck_pending | paid_without_ledger | grant_without_source | delivery_exhausted, targetId, detail, repairable }",
-			counts: "{ payment_stuck_pending, paid_without_ledger, grant_without_source, delivery_exhausted }",
+			counts:
+				"{ payment_stuck_pending, paid_without_ledger, grant_without_source, delivery_exhausted }",
 			thresholds: "{ stuckPendingAfterHours, exhaustedAttempts }",
 			generatedAt: "string (ISO)",
 		},

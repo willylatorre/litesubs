@@ -1,8 +1,9 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/app/db";
 import {
 	type creatorTierEnum,
 	FREE_PLAN_LIMIT,
+	creatorSponsorship,
 	plans,
 	subscription,
 } from "@/app/db/schema";
@@ -47,6 +48,11 @@ export type Entitlement = {
 	status: EntitlementStatus;
 	cancelAtPeriodEnd: boolean;
 	paidThroughAt: Date | null;
+	/**
+	 * T289 — the platform whose sponsorship makes this creator Premium without a
+	 * Stripe subscription of their own. `null` unless a sponsorship is active.
+	 */
+	sponsoredBy: string | null;
 };
 
 export type EntitlementStatus =
@@ -130,8 +136,12 @@ export function deriveEntitlement(
 	row: StoredSubscription | undefined,
 	planCount: number,
 	now: number,
+	sponsoredBy: string | null = null,
 ): Entitlement {
-	const premium = isPremiumNow(row, now);
+	// T289 — a platform-sponsored Premium is an OR with the creator's own paid
+	// subscription: either makes the creator premium, and neither can take away
+	// what the other grants.
+	const premium = isPremiumNow(row, now) || sponsoredBy !== null;
 	const limit = premium ? null : FREE_PLAN_LIMIT;
 
 	return {
@@ -142,27 +152,38 @@ export function deriveEntitlement(
 		canCreatePlan: limit === null || planCount < limit,
 		canUseRecurring: premium,
 		canUseDeveloperFeatures: premium,
-		status: statusFor(row, premium),
+		// A sponsored creator with a lapsed subscription has no renewal to cancel;
+		// report `active`, not the subscription's stale `canceling`.
+		status: sponsoredBy !== null ? "active" : statusFor(row, premium),
 		cancelAtPeriodEnd: row?.cancelAtPeriodEnd ?? false,
 		// The date the dashboard shows as "paid through" must be the date that was
 		// actually paid, not Stripe's advanced `period_end`.
 		paidThroughAt: row?.paidThroughAt ?? null,
+		sponsoredBy,
 	};
 }
 
 export async function getEntitlement(creatorId: string): Promise<Entitlement> {
-	const [row, [{ value: planCount }]] = await Promise.all([
+	const [row, sponsor, [{ value: planCount }]] = await Promise.all([
 		// `referenceId` is the plugin's name for the creator; it defaults to the
 		// session user id, which is also our `user.id`.
 		db.query.subscription.findFirst({
 			where: eq(subscription.referenceId, creatorId),
 			orderBy: [desc(subscription.periodEnd)],
 		}),
+		// T289 — an active platform sponsorship is a second source of Premium.
+		db.query.creatorSponsorship.findFirst({
+			where: and(
+				eq(creatorSponsorship.creatorId, creatorId),
+				eq(creatorSponsorship.active, true),
+			),
+		}),
 		db
 			.select({ value: count() })
 			.from(plans)
 			.where(eq(plans.creatorId, creatorId)),
 	]);
+	const sponsoredBy = sponsor?.source ?? null;
 
 	// A row whose paid boundary was never resolved cannot be judged from
 	// `periodEnd`: that column advances before payment. Try to resolve it once
@@ -188,15 +209,15 @@ export async function getEntitlement(creatorId: string): Promise<Entitlement> {
 				creatorId,
 				error: error instanceof Error ? error.message : "UnknownError",
 			});
-			return deriveEntitlement(row, planCount, Date.now());
+			return deriveEntitlement(row, planCount, Date.now(), sponsoredBy);
 		}
 		const refreshed = await db.query.subscription.findFirst({
 			where: eq(subscription.referenceId, creatorId),
 		});
-		return deriveEntitlement(refreshed, planCount, Date.now());
+		return deriveEntitlement(refreshed, planCount, Date.now(), sponsoredBy);
 	}
 
-	return deriveEntitlement(row, planCount, Date.now());
+	return deriveEntitlement(row, planCount, Date.now(), sponsoredBy);
 }
 
 /** Refuse a plan creation the tier does not allow. */

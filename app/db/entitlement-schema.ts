@@ -106,3 +106,47 @@ export const subscriptionRelations = relations(subscription, ({ one }) => ({
 		references: [user.id],
 	}),
 }));
+
+/**
+ * A platform-sponsored Premium grant.
+ *
+ * A platform that sells its own paid plan may include liteSubs Premium in it:
+ * when its subscriber is active the platform turns sponsorship on for that
+ * creator, and when the subscription lapses it turns it off. The row is keyed
+ * by the creator and carries the platform's own name as `source` — this is a
+ * general contract, not a branch on one caller.
+ *
+ * Deliberately **separate from `litesub_subscription`**: that row is owned by
+ * `@better-auth/stripe` and mirrors what the creator was billed by Stripe.
+ * Writing a sponsored grant there would put a fake Stripe subscription into
+ * billing state and could be overwritten by the plugin's next webhook.
+ * Entitlement is the OR of the two sources, decided in one place
+ * (`lib/services/entitlements.ts`).
+ */
+export const creatorSponsorship = pgTable(
+	"creator_sponsorship",
+	{
+		creatorId: text("creator_id")
+			.primaryKey()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** Who sponsors this creator, e.g. the platform's own name. */
+		source: text("source").notNull(),
+		/** A revoke keeps the row as history; only `active` grants Premium. */
+		active: boolean("active").default(true).notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(table) => [index("creator_sponsorship_active_idx").on(table.active)],
+);
+
+export const creatorSponsorshipRelations = relations(
+	creatorSponsorship,
+	({ one }) => ({
+		creator: one(user, {
+			fields: [creatorSponsorship.creatorId],
+			references: [user.id],
+		}),
+	}),
+);

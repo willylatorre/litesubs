@@ -27,7 +27,10 @@ import type { Principal } from "@/lib/services/principal";
 import { ServiceError } from "@/lib/services/principal";
 import { provisionCustomer } from "@/lib/services/provisioning";
 import { publishPlan, unpublishPlan } from "@/lib/services/publish";
-import { startHeadlessPurchase } from "@/lib/services/purchase";
+import {
+	getHeadlessCheckout,
+	startHeadlessPurchase,
+} from "@/lib/services/purchase";
 import { reconcileCreator, runRepair } from "@/lib/services/reconcile";
 import {
 	createEndpoint,
@@ -133,6 +136,10 @@ async function handle(
 					// creates an unclaimed account rather than only an invite.
 					result = await provisionCustomer(principal, await req.json());
 					status = 201;
+					break;
+				case "GET checkouts":
+					if (!id) break;
+					result = await getHeadlessCheckout(principal, id);
 					break;
 				case "POST checkouts":
 					if (id) break;

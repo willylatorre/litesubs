@@ -136,7 +136,8 @@ test("headless checkout starts a pack purchase without a live charge", {
 			// The route uses the default adapter; exercise the service directly
 			// with the stub for the no-charge proof, and the route for the
 			// contract. Both must agree on the guards.
-			const { startHeadlessPurchase } = await import("@/lib/services/purchase");
+			const { fulfillPayment, getHeadlessCheckout, startHeadlessPurchase } =
+				await import("@/lib/services/purchase");
 			const result = await startHeadlessPurchase(
 				creator,
 				{ planId: plan.id, customerId: buyerId },
@@ -144,7 +145,6 @@ test("headless checkout starts a pack purchase without a live charge", {
 			);
 			assert.equal(result.status, "checkout");
 			assert.ok(result.url, "a checkout URL must be returned");
-			assert.ok(result.paymentId, "a payment receipt must be recorded");
 			assert.ok(result.paymentId, "a payment receipt must be recorded");
 			const [payment] = await db
 				.select()
@@ -157,6 +157,25 @@ test("headless checkout starts a pack purchase without a live charge", {
 			assert.equal(payment.amountTotal, 1000);
 			assert.equal(payment.currency, "usd");
 			assert.equal(payment.credits, 10);
+			const pending = await getHeadlessCheckout(creator, result.paymentId);
+			assert.deepEqual(pending, {
+				status: "pending",
+				planId: plan.id,
+				customerId: buyerId,
+				fulfilledAt: null,
+			});
+			await assert.rejects(
+				() => getHeadlessCheckout(other, result.paymentId!),
+				{ code: "NOT_FOUND" },
+			);
+			await fulfillPayment({
+				checkoutSessionId: payment.stripeCheckoutId!,
+				amountPaid: 1000,
+				paymentIntentId: null,
+			});
+			const settled = await getHeadlessCheckout(creator, result.paymentId);
+			assert.equal(settled.status, "paid");
+			assert.ok(settled.fulfilledAt);
 			assert.equal(created.sessions.length, 1);
 			assert.equal(
 				created.sessions[0],

@@ -27,6 +27,7 @@ function free(overrides: Partial<Entitlement> = {}): Entitlement {
 		status: "free",
 		cancelAtPeriodEnd: false,
 		paidThroughAt: null,
+		sponsoredBy: null,
 		...overrides,
 	};
 }
@@ -43,6 +44,7 @@ function premium(overrides: Partial<Entitlement> = {}): Entitlement {
 		status: "active",
 		cancelAtPeriodEnd: false,
 		paidThroughAt: new Date(Date.now() + 86_400_000),
+		sponsoredBy: null,
 		...overrides,
 	};
 }
@@ -225,4 +227,29 @@ test("an incomplete checkout never grants premium", () => {
 	// The plugin writes `incomplete` before payment; no period was ever paid.
 	const e = deriveEntitlement(sub({ status: "incomplete" }), 0, NOW);
 	assert.equal(e.tier, "free");
+});
+
+test("an active platform sponsorship makes a creator premium without a subscription (T289)", () => {
+	const e = deriveEntitlement(undefined, 0, NOW, "plannerie");
+	assert.equal(e.tier, "premium");
+	assert.equal(e.isPremium, true);
+	assert.equal(e.sponsoredBy, "plannerie");
+	assert.equal(e.planLimit, null);
+	assert.equal(e.status, "active");
+});
+
+test("a lapsed subscription under an active sponsorship is still premium (T289)", () => {
+	const e = deriveEntitlement(
+		sub({ status: "canceled", cancelAtPeriodEnd: true }),
+		0,
+		NOW,
+		"plannerie",
+	);
+	assert.equal(e.tier, "premium");
+	assert.equal(e.status, "active");
+});
+
+test("no sponsorship keeps the subscription rule unchanged (T289)", () => {
+	assert.equal(deriveEntitlement(undefined, 0, NOW, null).tier, "free");
+	assert.equal(deriveEntitlement(sub(), 0, NOW, null).tier, "premium");
 });

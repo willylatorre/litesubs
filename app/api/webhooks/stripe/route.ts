@@ -503,7 +503,7 @@ async function handleCheckoutExpired(
 			eventId,
 			type: error instanceof Error ? error.name : "UnknownError",
 		});
-		return new Response(null, { status: 200 });
+		return new Response(null, { status: 500 });
 	}
 }
 
@@ -832,6 +832,9 @@ export async function POST(req: Request) {
 			);
 		case "checkout.session.expired":
 			return handleCheckoutExpired(object as Stripe.Checkout.Session, eventId);
+		case "checkout.session.async_payment_failed":
+			await closePayment((object as Stripe.Checkout.Session).id, "failed");
+			return new Response(null, { status: 200 });
 		case "invoice.paid":
 			return handleInvoicePaid(
 				object as Stripe.Invoice,

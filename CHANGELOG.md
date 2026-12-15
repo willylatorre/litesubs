@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - 2026-01-01
 
+### Added
+- **Platform-sponsored Premium (T289).** A platform that sells its own paid plan
+  can include liteSubs Premium in it: `POST /api/platform/sponsorship`
+  (Bearer `PLATFORM_SPONSORSHIP_SECRET`) sets `{ email | creatorId, source,
+  active }` and stores a `creator_sponsorship` row (migration `0030`, separate
+  from the Stripe-owned `litesub_subscription`; entitlement is the OR of the two
+  in `lib/services/entitlements.ts`). Plannerie calls it to confer liteSubs
+  Premium automatically for its Premium teachers (D077).
+
 > **Read this section with the refocus in mind.** Entries below were written as
 > the product was, and some describe surfaces that were deliberately removed:
 > bookings and the calendar integration moved to Plannerie (`0018`), and the 1%
