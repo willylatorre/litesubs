@@ -34,6 +34,7 @@ import { publishPlan } from "@/lib/services/publish";
 import {
 	attachStripeSubscription,
 	fulfillSubscriptionInvoice,
+	getHeadlessCheckout,
 	markSubscriptionInvoiceFailed,
 	type SubscriptionStripeAdapter,
 	startSubscription,
@@ -231,6 +232,9 @@ test("monthly renewals grant paid periods once and failed/late invoices do not e
 		paidAt: new Date(),
 	};
 
+	const pendingReceipt = await getHeadlessCheckout(creator, subscriptionId);
+	assert.equal(pendingReceipt.status, "pending");
+	assert.equal(pendingReceipt.fulfilledAt, null);
 	// invoice.paid is allowed to win the race with checkout.session.completed.
 	const fulfilled = await Promise.all([
 		fulfillSubscriptionInvoice(invoiceInput),
@@ -271,6 +275,12 @@ test("monthly renewals grant paid periods once and failed/late invoices do not e
 	assert.equal(receipts.length, 1);
 	assert.equal(receipts[0].amountPaid, 0);
 	assert.ok(receipts[0].creditedAt);
+	const paidReceipt = await getHeadlessCheckout(creator, subscriptionId);
+	assert.equal(paidReceipt.status, "paid");
+	assert.equal(
+		paidReceipt.fulfilledAt?.getTime(),
+		receipts[0].creditedAt.getTime(),
+	);
 	const ledger = await db.query.transactions.findMany({
 		where: and(
 			eq(transactions.planId, plan.id),

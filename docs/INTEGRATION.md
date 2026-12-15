@@ -191,6 +191,16 @@ the other half of "the learner has to buy": a platform can start the purchase.
 
 `POST /api/v1/checkouts` (scope `customers:write`) starts a prepaid-pack
 checkout with a machine credential — no browser session, no dashboard.
+For lesson reservations, pass `expectedPlanVersionId` from `publishedTerms.id`
+and an allowlisted `returnUrl`. This pins the offer, also supports published
+monthly plans, and gives the buyer a 35-minute Stripe Checkout window.
+Monthly checkout refuses a second enrollment when a subscription is already
+pending or active; existing subscribers can spend their existing credits.
+
+Use `GET /api/v1/checkouts/:id` with the same creator credential and the returned
+`paymentId` to reconcile a reservation. An unpaid receipt is `pending`; it becomes
+`paid` only after the verified Checkout webhook grants pack credits or the first
+paid monthly invoice grants its allowance. The return URL carries no payment proof.
 
 ```json
 { "planId": "…", "customerId": "…" }

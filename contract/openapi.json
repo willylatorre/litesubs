@@ -44,6 +44,10 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "expectedPlanVersionId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "planId": {
                     "minLength": 1,
                     "type": "string"
@@ -100,13 +104,61 @@
             "cookieAuth": []
           }
         ],
-        "summary": "Start a headless prepaid-pack checkout (T073). Same money path as the dashboard, with a customer-reference buyer and an allowlisted return URL. Price, currency, and creator come from the stored published plan, never the request.",
+        "summary": "Start headless checkout using a customer reference and an allowlisted return URL. When expectedPlanVersionId is supplied, pin a prepaid or monthly offer and apply a short lesson reservation window. Commercial terms always come from the stored plan.",
         "x-idempotency": {
           "fingerprint": [],
           "keyField": "(the payment row id anchors the Stripe idempotency key)",
           "note": "Each call creates one pending receipt and one Checkout Session; the receipt id is the Stripe idempotency key, so a retried session creation reuses the original.",
           "required": false
         }
+      }
+    },
+    "/api/v1/checkouts/{id}": {
+      "get": {
+        "operationId": "get_checkouts_ById",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "customerId": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "fulfilledAt": {
+                      "description": "ISO timestamp or null",
+                      "type": "string"
+                    },
+                    "planId": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "pending | paid | failed | expired | refunded",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Read a creator-owned checkout receipt after payment webhook processing."
       }
     },
     "/api/v1/credits/consume": {

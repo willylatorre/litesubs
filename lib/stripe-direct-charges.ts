@@ -39,6 +39,7 @@ export type CreateDirectCheckoutInput = {
 	metadata: Record<string, string>;
 	/** Retry-safe key; a repeated create returns the original session. */
 	idempotencyKey?: string;
+	expiresAt?: number;
 };
 
 export type CreateSubscriptionCheckoutInput = CreateDirectCheckoutInput;
@@ -78,6 +79,7 @@ export async function createDirectCheckoutSession(
 					: {}),
 			success_url: input.successUrl,
 			cancel_url: input.cancelUrl,
+			expires_at: input.expiresAt,
 			metadata: input.metadata,
 			// No `application_fee_amount` and no `transfer_data`: this is a plain
 			// direct charge and the creator keeps the whole sale. liteSubs is paid
@@ -121,6 +123,7 @@ export async function createDirectSubscriptionCheckoutSession(
 			cancel_url: input.cancelUrl,
 			metadata: input.metadata,
 			subscription_data: { metadata: input.metadata },
+			expires_at: input.expiresAt,
 		},
 		{
 			stripeAccount: input.stripeAccountId,

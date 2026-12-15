@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/app/db";
 import {
 	checkoutTokens,
@@ -227,13 +227,23 @@ async function runPurchase(
 	principal: Principal,
 	input: PurchaseInput,
 	adapter: PurchaseStripeAdapter,
-	urls: { successUrl: string; cancelUrl: string },
+	urls: {
+		successUrl: string;
+		cancelUrl: string;
+		expectedPlanVersionId?: string;
+	},
 ): Promise<PurchaseResult> {
 	requireScope(principal, "customers:write");
 	const { plan, terms } = await resolvePublishedPlan(
 		principal.creatorId,
 		input.planId,
 	);
+	if (urls.expectedPlanVersionId && terms.id !== urls.expectedPlanVersionId)
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"The published offer changed; choose the lesson again",
+			409,
+		);
 	if (terms.billingMode !== "one_time")
 		throw new ServiceError(
 			"UNSUPPORTED_BILLING_MODE",
@@ -336,6 +346,9 @@ async function runPurchase(
 			customerEmail: user.email,
 			successUrl: urls.successUrl,
 			cancelUrl: urls.cancelUrl,
+			expiresAt: urls.expectedPlanVersionId
+				? Math.floor(Date.now() / 1000) + 35 * 60
+				: undefined,
 			metadata: {
 				paymentId: payment.id,
 				userId: user.id,
@@ -410,6 +423,8 @@ export type HeadlessPurchaseInput = {
 	customerEmail?: string;
 	/** Where Stripe sends the buyer after payment. Must pass the allowlist. */
 	returnUrl?: string;
+	/** Pin the displayed offer and use the shorter reservation checkout window. */
+	expectedPlanVersionId?: string;
 };
 
 /**
@@ -510,11 +525,31 @@ export async function startHeadlessPurchase(
 	// T124 budget, same receipt ordering, same idempotency anchor. The only
 	// difference is that the buyer was resolved here and the return URL is the
 	// allowlisted one.
+	if (input.expectedPlanVersionId) {
+		const { terms } = await resolvePublishedPlan(
+			principal.creatorId,
+			input.planId,
+		);
+		if (terms.billingMode === "recurring")
+			return startSubscription(
+				principal,
+				{ planId: input.planId, userId: buyerId },
+				defaultSubscriptionAdapter,
+				{
+					returnUrl: successUrl,
+					expectedPlanVersionId: input.expectedPlanVersionId,
+				},
+			);
+	}
 	return runPurchase(
 		principal,
 		{ planId: input.planId, userId: buyerId },
 		adapter,
-		{ successUrl, cancelUrl },
+		{
+			successUrl,
+			cancelUrl: input.expectedPlanVersionId ? successUrl : cancelUrl,
+			expectedPlanVersionId: input.expectedPlanVersionId,
+		},
 	);
 }
 
@@ -529,12 +564,19 @@ export async function startSubscription(
 	principal: Principal,
 	input: PurchaseInput,
 	adapter: SubscriptionStripeAdapter = defaultSubscriptionAdapter,
+	booking?: { returnUrl: string; expectedPlanVersionId: string },
 ): Promise<PurchaseResult> {
 	requireScope(principal, "customers:write");
 	const { plan, terms } = await resolvePublishedPlan(
 		principal.creatorId,
 		input.planId,
 	);
+	if (booking && terms.id !== booking.expectedPlanVersionId)
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"The published offer changed; choose the lesson again",
+			409,
+		);
 	if (terms.billingMode !== "recurring" || terms.interval !== "month")
 		throw new ServiceError(
 			"UNSUPPORTED_BILLING_MODE",
@@ -638,7 +680,11 @@ export async function startSubscription(
 			existing = undefined;
 		}
 		if (existing) {
-			if (existing.status !== "pending" || existing.stripeSubscriptionId)
+			if (
+				booking ||
+				existing.status !== "pending" ||
+				existing.stripeSubscriptionId
+			)
 				throw new ServiceError(
 					"SUBSCRIPTION_EXISTS",
 					"A subscription for this plan is already being processed or is active",
@@ -687,10 +733,12 @@ export async function startSubscription(
 			},
 			stripeCustomerId: customer.stripeCustomerId,
 			customerEmail: user.email,
-			successUrl: appUrl(
-				`/dashboard?subscriptionSuccess=true&planId=${plan.id}`,
-			),
-			cancelUrl: appUrl("/dashboard?subscriptionCanceled=true"),
+			successUrl:
+				booking?.returnUrl ??
+				appUrl(`/dashboard?subscriptionSuccess=true&planId=${plan.id}`),
+			cancelUrl:
+				booking?.returnUrl ?? appUrl("/dashboard?subscriptionCanceled=true"),
+			expiresAt: booking ? Math.floor(Date.now() / 1000) + 35 * 60 : undefined,
 			metadata: {
 				subscriptionId: state.id,
 				creatorId: principal.creatorId,
@@ -1317,4 +1365,57 @@ export async function getPayment(paymentId: string) {
 		where: eq(payments.id, paymentId),
 		with: { plan: true },
 	});
+}
+
+export async function getHeadlessCheckout(
+	principal: Principal,
+	paymentId: string,
+) {
+	requireScope(principal, "customers:write");
+	const receipt = await db.query.payments.findFirst({
+		where: and(
+			eq(payments.id, paymentId),
+			eq(payments.creatorId, principal.creatorId),
+		),
+		columns: {
+			status: true,
+			userId: true,
+			planId: true,
+			fulfilledAt: true,
+			amountRefunded: true,
+		},
+	});
+	if (receipt)
+		return {
+			status: receipt.amountRefunded > 0 ? "refunded" : receipt.status,
+			customerId: receipt.userId,
+			planId: receipt.planId,
+			fulfilledAt: receipt.fulfilledAt,
+		};
+	const subscription = await db.query.subscriptions.findFirst({
+		where: and(
+			eq(subscriptions.id, paymentId),
+			eq(subscriptions.creatorId, principal.creatorId),
+		),
+		columns: { status: true, userId: true, planId: true },
+	});
+	if (!subscription)
+		throw new ServiceError("NOT_FOUND", "Checkout not found", 404);
+	const invoice = await db.query.subscriptionInvoices.findFirst({
+		where: eq(subscriptionInvoices.subscriptionId, paymentId),
+		orderBy: [asc(subscriptionInvoices.periodStart)],
+		columns: { creditedAt: true, amountRefunded: true },
+	});
+	return {
+		status: invoice
+			? invoice.amountRefunded > 0
+				? "refunded"
+				: "paid"
+			: subscription.status === "canceled"
+				? "expired"
+				: "pending",
+		customerId: subscription.userId,
+		planId: subscription.planId,
+		fulfilledAt: invoice?.creditedAt ?? null,
+	};
 }

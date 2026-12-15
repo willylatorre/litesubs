@@ -20,6 +20,19 @@
       "webhooks:manage"
     ]
   },
+  "get_checkouts_by_id": {
+    "method": "GET",
+    "path": "/api/v1/checkouts/:id",
+    "responseFields": {
+      "customerId": "string",
+      "fulfilledAt": "ISO timestamp or null",
+      "planId": "string",
+      "status": "pending | paid | failed | expired | refunded"
+    },
+    "scopes": [
+      "customers:write"
+    ]
+  },
   "get_customers": {
     "method": "GET",
     "path": "/api/v1/customers",
