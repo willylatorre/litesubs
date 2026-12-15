@@ -179,6 +179,13 @@ Separate Stripe's reported billing period from the period actually paid and gran
   only when payment is confirmed. Never fulfill from the success page.
 - Fulfill recurring allowances from eligible paid subscription invoices, not from
   Checkout completion as well. Do not grant extra allowances for proration invoices.
+- The renewal lifecycle above is proved at the signed-webhook boundary by
+  `lib/webhook-invoice.integration.test.ts` (T074): signed events through the
+  exported route handlers, with grant-once, redelivery, failed-invoice,
+  out-of-order and tamper/forgery cases. The ratified policy is Plannerie's
+  `DECISIONS.md` D068: no rollover, credits expire at the paid period end, grace
+  is Stripe's own retry schedule, and mid-period upgrades are out of scope while
+  plan versions are immutable.
 - Use invoice line/service-period information for the purchased subscription item;
   do not assume the invoice's top-level period describes the entitlement period.
 - Database-enforced fulfillment keys prevent concurrent deliveries from granting
