@@ -49,6 +49,8 @@ const MIGRATIONS = [
 	"drizzle/0028_disputes.sql",
 	// T079 added a hand-written table migration (repair audit trail).
 	"drizzle/0029_repair_operations.sql",
+	// T289 added a hand-written table migration (creator sponsorship).
+	"drizzle/0030_creator_sponsorship.sql",
 ];
 
 /**

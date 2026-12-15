@@ -211,6 +211,13 @@
       "when": 1797347844000,
       "tag": "0029_repair_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797357000000,
+      "tag": "0030_creator_sponsorship",
+      "breakpoints": true
     }
   ]
 }
