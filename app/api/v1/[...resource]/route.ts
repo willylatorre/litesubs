@@ -28,6 +28,7 @@ import { ServiceError } from "@/lib/services/principal";
 import { provisionCustomer } from "@/lib/services/provisioning";
 import { publishPlan, unpublishPlan } from "@/lib/services/publish";
 import { startHeadlessPurchase } from "@/lib/services/purchase";
+import { reconcileCreator, runRepair } from "@/lib/services/reconcile";
 import {
 	createEndpoint,
 	deleteEndpoint,
@@ -215,6 +216,17 @@ async function handle(
 				case "GET deliveries":
 					if (id) break;
 					result = await listDeliveries(principal, query);
+					break;
+				// T079 — reconciliation: the report is read-only and bounded;
+				// repairs go through POST /repairs with an explicit operationId.
+				case "GET reconcile":
+					if (id) break;
+					result = await reconcileCreator(principal, query);
+					break;
+				case "POST repairs":
+					if (id) break;
+					result = await runRepair(principal, await req.json());
+					status = 201;
 					break;
 			}
 			if (result === undefined)

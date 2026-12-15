@@ -1268,3 +1268,45 @@ export const webhookDeliveryAttemptsRelations = relations(
 		}),
 	}),
 );
+
+/**
+ * T079 — the audit trail for reconciliation repairs.
+ *
+ * One row per repair *operation*, not per finding: the `operationId` the caller
+ * supplies is the unique key, so a replayed repair is refused instead of running
+ * twice. The row records who ran it, what it targeted, whether it was a dry run,
+ * and the outcome — **ids and kinds only, never row values or payloads** (the
+ * ticket's report clause applies to the audit as much as to the report).
+ */
+export const repairOperations = pgTable(
+	"repair_operations",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		creatorId: text("creator_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** Caller-supplied; unique per creator, so a replay is refused. */
+		operationId: text("operation_id").notNull(),
+		/** What was targeted: a finding kind and the row id it names. */
+		findingKind: text("finding_kind").notNull(),
+		targetId: text("target_id").notNull(),
+		/** A dry run records intent without acting; the row proves it was asked for. */
+		dryRun: boolean("dry_run").notNull().default(true),
+		/** `applied`, `refused`, `unsupported`, or `noop` — never an error body. */
+		outcome: text("outcome").notNull(),
+		/** Which credential ran it: `session`, `oauth`, never a key value. */
+		principalKind: text("principal_kind").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		unique("repair_operations_creator_operation_idx").on(
+			table.creatorId,
+			table.operationId,
+		),
+		index("repair_operations_creator_idx").on(table.creatorId),
+	],
+);

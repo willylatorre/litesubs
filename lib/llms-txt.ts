@@ -126,9 +126,12 @@ if they ever disagree.
 - POST /api/v1/webhooks/:id/test - send a test credits.changed event
 - GET /api/v1/deliveries - delivery history for your endpoints
 - POST /api/v1/deliveries/:id/retry - retry one failed delivery
+- GET /api/v1/reconcile - reconciliation report: findings comparing payments, the credit ledger and webhook deliveries (ids/counts only)
+- POST /api/v1/repairs - run one repair operation; dry run by default, requires a unique operationId
 
 Invites and webhooks are available as MCP tools and over REST. Invites use
 customers:read (list) and customers:write (create); webhooks need webhooks:manage.
+Reconciliation and repairs also need webhooks:manage and refuse machine keys.
 
 Errors return code, error, and optional details or fieldErrors. Status codes:
 400 invalid input, 401 authentication, 403 missing scope, 404 missing resource,

@@ -271,6 +271,36 @@ Plannerie owns scheduling (T200). The join is one call each way:
 liteSubs knows nothing about bookings. It knows "spend N" and "give back N".
 A platform with no bookings uses the same two calls for anything else.
 
+## Reconciliation and repair (T079/LS015)
+
+The money path is operable, not just correct. Two endpoints, both behind
+`webhooks:manage`, both refusing machine API keys:
+
+- `GET /api/v1/reconcile` — a read-only report comparing the payment receipts,
+  the credit ledger, and the webhook delivery table. It returns **findings**
+  (ids and counts only — no payloads, no secrets, no customer bodies) in four
+  kinds: `payment_stuck_pending` (pending past a bounded age, default 48h),
+  `paid_without_ledger` (a paid purchase with no ledger row), `grant_without_source`
+  (a grant whose source transaction names nothing), and `delivery_exhausted`
+  (a failed delivery past its attempt bound).
+- `POST /api/v1/repairs` — one repair operation. **Dry run is the default**; a
+  live run requires the explicit flag *and* an `operationId` never used by this
+  creator (unique per creator, so a replay is refused with
+  `OPERATION_ALREADY_RECORDED`). Every operation — dry run included — appends
+  an audit row naming the principal kind, the finding, the target, and the
+  outcome; never row values or payloads.
+
+Repairs compose the **existing** primitives only: `closePayment` for stuck
+pendings (conditional on `status = pending`, so a concurrent fulfillment wins)
+and `retryDelivery` for exhausted deliveries. Two finding kinds are deliberately
+**report-only**: a paid purchase with no ledger row, or a grant with no source,
+means something went wrong upstream, and a tool that guesses a repair for those
+is worse than a report that says so.
+
+The ticket's "stuck reservations" is reservation-lifecycle vocabulary that D065
+removed from the contract; the four kinds above are the shapes that actually
+exist. See `plans/079-reconciliation.md`.
+
 ## Brand
 
 **liteSubs, by Plannerie** — a subtitle, never part of the wordmark.

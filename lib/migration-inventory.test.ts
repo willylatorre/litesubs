@@ -110,6 +110,9 @@ test("the snapshot gap is exactly the documented set", () => {
 		// T076 added a hand-written table migration (disputes), hand-written for
 		// the same reason.
 		"0028_disputes",
+		// T079 added a hand-written table migration (repair_operations), for the
+		// same reason.
+		"0029_repair_operations",
 	]);
 });
 
