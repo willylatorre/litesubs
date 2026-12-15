@@ -325,7 +325,7 @@ function invoicePaymentIntentId(invoice: Stripe.Invoice) {
 	return typeof payment === "string" ? payment : payment.id;
 }
 
-async function handleInvoicePaid(
+export async function handleInvoicePaid(
 	invoice: Stripe.Invoice,
 	eventId: string,
 	eventAccountId?: string,
@@ -365,7 +365,7 @@ async function handleInvoicePaid(
 	}
 }
 
-async function handleInvoicePaymentFailed(
+export async function handleInvoicePaymentFailed(
 	invoice: Stripe.Invoice,
 	eventId: string,
 	eventAccountId?: string,
@@ -397,7 +397,7 @@ async function handleInvoicePaymentFailed(
 	}
 }
 
-async function handleSubscriptionLifecycle(
+export async function handleSubscriptionLifecycle(
 	eventSubscription: Stripe.Subscription,
 	eventType: "customer.subscription.updated" | "customer.subscription.deleted",
 	eventId: string,

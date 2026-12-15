@@ -13,6 +13,24 @@ All notable changes to this project will be documented in this file.
 > `docs/REFOCUS.md`.
 
 ### Fixed
+- **Recurring-grant lifecycle proved through the signed webhook boundary (T074).**
+  The renewal lifecycle already shipped (S07/S08/S09); what was missing was proof
+  at the boundary a real Stripe event crosses. `handleInvoicePaid`,
+  `handleInvoicePaymentFailed` and `handleSubscriptionLifecycle` are now exported
+  from the webhook route (export-only; no logic change) and driven by
+  `lib/webhook-invoice.integration.test.ts` with events signed locally via the
+  installed SDK's `generateTestHeaderString` — no live Stripe call. The suite
+  proves: a signed renewal grants once and redelivery grants nothing twice; a
+  failed invoice marks past due without granting or extending; an out-of-order
+  older invoice is recorded financially but grants nothing and never moves the
+  `paidThroughAt` boundary backwards; the SDK's `constructEvent` refuses a
+  tampered payload and a forged header; and a proration-only invoice is refused
+  by the context guard. Mutation-proved twice: bypassing verification fails
+  exactly the signature case, and disabling the paid-through boundary guard fails
+  exactly the out-of-order case. Policy recorded in Plannerie's `DECISIONS.md`
+  D068: no rollover, period-end expiry, Stripe-managed retry grace, and
+  upgrade/proration rejected for v1 (immutable plan versions; see
+  `docs/PLATFORM-BILLING.md` and the T074 handoff).
 - **Credential failures now carry their real status (T280).** Filed out of T067,
   which proved the whole auth boundary and found that `apiKeyPrincipal`
   collapsed **every** `verifyApiKey` failure into a generic `401 UNAUTHORIZED`.
