@@ -9,6 +9,13 @@ export const metadata: Metadata = {
 	title: "API & MCP documentation | liteSubs",
 	description:
 		"Connect an AI assistant to liteSubs or integrate credit consumption through the REST API.",
+	// T133/LS021 — advertise the plain-text variant of these docs. Next
+	// resolves `alternates.types` against metadataBase and emits
+	// <link rel="alternate" type="text/markdown" href="…/docs.md">; the
+	// anchor in the page body is the human-visible half of the same pairing.
+	alternates: {
+		types: { "text/markdown": "/docs.md" },
+	},
 };
 
 export default function DocsPage() {
@@ -43,6 +50,10 @@ export default function DocsPage() {
 					Working with an AI agent? It can read a plain-text map of this site at{" "}
 					<a href="/llms.txt" className="underline underline-offset-4">
 						/llms.txt
+					</a>{" "}
+					or the plain-text variant of these docs at{" "}
+					<a href="/docs.md" className="underline underline-offset-4">
+						/docs.md
 					</a>
 					.
 				</p>

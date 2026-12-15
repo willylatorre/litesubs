@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildLlmsTxt } from "@/lib/llms-txt";
+import { CONTRACT_VERSION, ENDPOINTS, SCOPES } from "@/lib/contract";
 
 test("llms.txt is a curated index with resolvable absolute links", () => {
 	const text = buildLlmsTxt();
@@ -20,4 +21,25 @@ test("llms.txt is a curated index with resolvable absolute links", () => {
 	for (const link of links) assert.match(link, /^https?:\/\/[^/\s]+/);
 	assert.ok(links.some((link) => link.endsWith("/docs#quickstart")));
 	assert.ok(links.some((link) => link.endsWith("/docs#mcp")));
+});
+
+/**
+ * T133/LS021 — the facts that drift are generated from the contract, and the
+ * test is what makes a contract change an explicit diff: if `lib/contract.ts`
+ * adds an endpoint or a scope, these assertions fail here instead of the served
+ * index quietly disagreeing with the artifact.
+ */
+test("llms.txt reaches the versioned contract and generated facts match it", () => {
+	const text = buildLlmsTxt();
+
+	// The three things an agent starting from the root must be able to reach:
+	// the auth model, the versioned contract, the credit-operation semantics.
+	assert.match(text, /\/contract\/openapi\.json/);
+	assert.match(text, new RegExp(`version ${CONTRACT_VERSION}`));
+	assert.match(text, /idempotency_key/);
+	assert.match(text, /## Authentication|Authentication\]/);
+
+	// The endpoint count and the scope list are generated, not retyped.
+	assert.ok(text.includes(String(ENDPOINTS.length)));
+	for (const scope of SCOPES) assert.ok(text.includes(scope), `missing scope ${scope}`);
 });

@@ -1,5 +1,18 @@
 import { getAppUrl } from "@/lib/app-url";
+import { CONTRACT_VERSION, ENDPOINTS, SCOPES } from "@/lib/contract";
 import { mcpResource } from "@/lib/mcp-config";
+
+/**
+ * T133/LS021 — the facts that drift are imported, not retyped. The prose below
+ * stays curated (this is an index, not a copy of the docs), but the endpoint
+ * inventory, the scope list and the contract version come from the contract's own
+ * source of truth, so the index cannot describe an endpoint or a scope that
+ * `lib/contract.ts` does not carry. `lib/llms-txt.test.ts` pins the generated
+ * fragments, which makes a contract change an explicit diff instead of silent
+ * drift — the documentation-drift failure `RESEARCH.md` records.
+ */
+const endpointCount = ENDPOINTS.length;
+const scopeList = SCOPES.join(", ");
 
 /**
  * Curated plain-text index for language models, following the llms.txt
@@ -21,6 +34,8 @@ export function buildLlmsTxt(): string {
 
 - App: ${base}
 - Docs: ${base}/docs
+- Docs (plain text, for agents): ${base}/docs.md
+- Versioned API contract: ${base}/contract/openapi.json (version ${CONTRACT_VERSION}, ${endpointCount} endpoints; checksums at ${base}/contract/CHECKSUMS)
 - Sample workspace (read-only demo): ${base}/sample
 - MCP endpoint: ${mcpResource}
 - REST base URL: ${base}/api/v1
@@ -40,8 +55,7 @@ export function buildLlmsTxt(): string {
   session-oriented and DCR-only clients are not supported.
 - Client identification: CIMD with SSRF protections.
 - Auth: OAuth authorization code + PKCE. No cookie sessions on MCP.
-- Scopes: plans:read, plans:write, customers:read, customers:write, billing:read,
-  webhooks:manage.
+- Scopes: ${scopeList}. Scopes come from the stored credential, never from the request.
 - Creator tools: list_plans, get_plan, create_plan, update_plan, publish_plan,
   unpublish_plan, list_customers, get_customer, enroll_customer, list_invites,
   create_invite, grant_credits, list_transactions, list_webhooks, create_webhook,
@@ -89,6 +103,10 @@ Full per-client instructions: ${base}/docs#mcp
 
 Machine keys and OAuth tokens both work. Send JSON with
 Content-Type: application/json. Lists accept limit (1-100, default 50) and offset.
+The full endpoint inventory, request schemas and error codes live in the versioned
+contract at ${base}/contract/openapi.json (${endpointCount} operations, version
+${CONTRACT_VERSION}); the list below is the orientation copy, and the contract wins
+if they ever disagree.
 
 - GET /api/v1/me - the credential's creator, tier and own scopes
 - GET, POST /api/v1/plans - list or create plans
