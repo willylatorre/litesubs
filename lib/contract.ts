@@ -8,6 +8,7 @@ import {
 import { creditInput } from "@/lib/services/credits";
 import { enrollmentInput } from "@/lib/services/enroll";
 import { createCustomerSchema } from "@/lib/services/provisioning";
+import { repairInput } from "@/lib/services/reconcile";
 import { endpointInput, updateEndpointInput } from "@/lib/services/webhooks";
 
 /**
@@ -97,6 +98,11 @@ export const ERROR_CODES = {
 	INVALID_REFUND: {
 		status: 400,
 		meaning: "The refund request does not match a compensable effect.",
+	},
+	OPERATION_ALREADY_RECORDED: {
+		status: 409,
+		meaning:
+			"T079 — the repair operationId has already been used by this creator; repairs are not replayable. Use a new operationId, or read the recorded outcome.",
 	},
 	NOT_CONNECTED: {
 		status: 409,
@@ -523,6 +529,36 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		scopes: ["webhooks:manage"],
 		summary: "Retry a failed delivery.",
 		response: { "(delivery)": "see lib/services/webhooks.ts retryDelivery" },
+	},
+	{
+		path: "/reconcile",
+		method: "GET",
+		scopes: ["webhooks:manage"],
+		summary:
+			"T079 — reconciliation report: findings comparing payments, the credit ledger and webhook deliveries. Ids and counts only; no payloads or secrets. Machine keys refused. Read-only.",
+		response: {
+			findings:
+				"Finding[] — { kind: payment_stuck_pending | paid_without_ledger | grant_without_source | delivery_exhausted, targetId, detail, repairable }",
+			counts: "{ payment_stuck_pending, paid_without_ledger, grant_without_source, delivery_exhausted }",
+			thresholds: "{ stuckPendingAfterHours, exhaustedAttempts }",
+			generatedAt: "string (ISO)",
+		},
+	},
+	{
+		path: "/repairs",
+		method: "POST",
+		scopes: ["webhooks:manage"],
+		summary:
+			"T079 — run one repair operation. Dry run by default; a live run requires the explicit flag and a never-used operationId (unique per creator, so a replay is refused). Repairs compose the existing primitives only (closePayment, retryDelivery); paid_without_ledger and grant_without_source are report-only. Every operation, dry run included, appends an audit row. Machine keys refused.",
+		input: repairInput,
+		response: {
+			operationId: "string",
+			kind: "string",
+			targetId: "string",
+			dryRun: "boolean",
+			outcome: "applied | noop | unsupported | refused",
+			applied: "boolean",
+		},
 	},
 	{
 		path: "/integrationkeys",

@@ -12,6 +12,23 @@ All notable changes to this project will be documented in this file.
 > one that no longer holds says so inline. The live contract is
 > `docs/REFOCUS.md`.
 
+### Added
+- **Reconciliation and repair tools (T079/LS015).** The commerce chain now has an
+  operable surface: `GET /api/v1/reconcile` reports four finding kinds comparing
+  payments, the credit ledger and webhook deliveries — ids and counts only, no
+  payloads or secrets — and `POST /api/v1/repairs` runs one operation behind
+  `webhooks:manage`, dry-run by default, requiring a never-used `operationId`
+  (unique per creator, replay refused with `OPERATION_ALREADY_RECORDED`). Every
+  operation appends a `repair_operations` audit row (`0029`, hand-written per
+  the snapshot-gap rule) naming principal kind, finding, target and outcome.
+  Repairs compose the existing primitives only (`closePayment`, `retryDelivery`);
+  `paid_without_ledger` and `grant_without_source` are report-only because a
+  guessed repair is worse than a stated gap. Machine API keys are refused on both
+  endpoints. The ticket's "stuck reservations" is reservation vocabulary D065
+  removed; the four kinds are the shapes that exist. Proved on a disposable
+  database with seeded mismatches, a dry-run/live/noop/replay sequence, and two
+  mutation proofs (operationId uniqueness, machine-key refusal).
+
 ### Fixed
 - **Credential failures now carry their real status (T280).** Filed out of T067,
   which proved the whole auth boundary and found that `apiKeyPrincipal`

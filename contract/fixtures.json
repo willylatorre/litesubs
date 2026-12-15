@@ -106,6 +106,19 @@
       "plans:read"
     ]
   },
+  "get_reconcile": {
+    "method": "GET",
+    "path": "/api/v1/reconcile",
+    "responseFields": {
+      "counts": "{ payment_stuck_pending, paid_without_ledger, grant_without_source, delivery_exhausted }",
+      "findings": "Finding[] — { kind: payment_stuck_pending | paid_without_ledger | grant_without_source | delivery_exhausted, targetId, detail, repairable }",
+      "generatedAt": "string (ISO)",
+      "thresholds": "{ stuckPendingAfterHours, exhaustedAttempts }"
+    },
+    "scopes": [
+      "webhooks:manage"
+    ]
+  },
   "get_transactions": {
     "method": "GET",
     "path": "/api/v1/transactions",
@@ -316,6 +329,21 @@
     },
     "scopes": [
       "plans:write"
+    ]
+  },
+  "post_repairs": {
+    "method": "POST",
+    "path": "/api/v1/repairs",
+    "responseFields": {
+      "applied": "boolean",
+      "dryRun": "boolean",
+      "kind": "string",
+      "operationId": "string",
+      "outcome": "applied | noop | unsupported | refused",
+      "targetId": "string"
+    },
+    "scopes": [
+      "webhooks:manage"
     ]
   },
   "post_webhooks": {

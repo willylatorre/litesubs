@@ -1355,6 +1355,148 @@
         "summary": "Stop new sales of a published plan."
       }
     },
+    "/api/v1/reconcile": {
+      "get": {
+        "operationId": "get_reconcile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "counts": {
+                      "description": "{ payment_stuck_pending, paid_without_ledger, grant_without_source, delivery_exhausted }",
+                      "type": "string"
+                    },
+                    "findings": {
+                      "description": "Finding[] — { kind: payment_stuck_pending | paid_without_ledger | grant_without_source | delivery_exhausted, targetId, detail, repairable }",
+                      "type": "string"
+                    },
+                    "generatedAt": {
+                      "description": "string (ISO)",
+                      "type": "string"
+                    },
+                    "thresholds": {
+                      "description": "{ stuckPendingAfterHours, exhaustedAttempts }",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "T079 — reconciliation report: findings comparing payments, the credit ledger and webhook deliveries. Ids and counts only; no payloads or secrets. Machine keys refused. Read-only."
+      }
+    },
+    "/api/v1/repairs": {
+      "post": {
+        "operationId": "post_repairs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "dryRun": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "enum": [
+                      "payment_stuck_pending",
+                      "delivery_exhausted"
+                    ],
+                    "type": "string"
+                  },
+                  "operationId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "targetId",
+                  "operationId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Field contract (descriptive):",
+                  "properties": {
+                    "applied": {
+                      "description": "boolean",
+                      "type": "string"
+                    },
+                    "dryRun": {
+                      "description": "boolean",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "operationId": {
+                      "description": "string",
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "description": "applied | noop | unsupported | refused",
+                      "type": "string"
+                    },
+                    "targetId": {
+                      "description": "string",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "T079 — run one repair operation. Dry run by default; a live run requires the explicit flag and a never-used operationId (unique per creator, so a replay is refused). Repairs compose the existing primitives only (closePayment, retryDelivery); paid_without_ledger and grant_without_source are report-only. Every operation, dry run included, appends an audit row. Machine keys refused."
+      }
+    },
     "/api/v1/transactions": {
       "get": {
         "operationId": "get_transactions",
@@ -1773,6 +1915,10 @@
     "NOT_FOUND": {
       "httpStatus": 404,
       "meaning": "No such record for this creator. Also returned for another tenant's records: 404 rather than 403 is deliberate, to avoid an enumeration oracle."
+    },
+    "OPERATION_ALREADY_RECORDED": {
+      "httpStatus": 409,
+      "meaning": "T079 — the repair operationId has already been used by this creator; repairs are not replayable. Use a new operationId, or read the recorded outcome."
     },
     "PAYMENTS_NOT_READY": {
       "httpStatus": 409,
