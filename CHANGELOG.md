@@ -44,6 +44,16 @@ All notable changes to this project will be documented in this file.
   code fails exactly the oracle case.
 
 ### Added
+- **Agent discovery artifacts from the pinned contract (T133/LS021).** The curated
+  `/llms.txt` index now reaches the versioned contract: a link to
+  `/contract/openapi.json` (served read-only, with `/contract/CHECKSUMS`; fixtures
+  stay private) carrying the contract version and endpoint count, and a link to a
+  new plain-text docs variant at `/docs.md`. The facts that drift — version,
+  endpoint count, scope list — are generated from `lib/contract.ts` instead of
+  being retyped, and `lib/llms-txt.test.ts` pins them, so a contract change fails
+  the test rather than silently disagreeing with the served index. The docs page
+  advertises the markdown variant with `rel="alternate" type="text/markdown"`.
+  No contract bytes changed; no endpoint, data surface, or business rule added.
 - **Contract release and pin tooling (T080/LS016).** T068 published the contract
   artifact and proved it regenerates deterministically, but nothing verified a
   consumer runs the version it thinks, and nothing stopped a breaking change from
