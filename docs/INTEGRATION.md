@@ -18,6 +18,17 @@ Consequence: nothing in liteSubs may assume Plannerie. No `plannerie` columns, n
 branching on the caller's product, no Plannerie-shaped response. The only shared
 thing is the API contract and the brand attribution.
 
+## The sibling channel: platform connect (T296)
+
+The key-paste flow above remains the general contract and is unchanged. For the
+platform that owns the product, there is an additional, **additive** channel that
+removes even that one step: `POST /api/platform/connect`, authenticated with the
+same `PLATFORM_SPONSORSHIP_SECRET` as sponsorship. It provisions the account,
+grants sponsored Premium and mints the scoped key server-to-server, so the
+teacher only ever clicks "Enable" in Plannerie. Money setup (Stripe Connect KYC
+and payouts) stays with the teacher through `/api/platform/payments`. Neither
+endpoint changes the behavior of any existing client.
+
 ## Money model
 
 Stripe Connect is the single supported seller-payout provider; liteSubs holds no

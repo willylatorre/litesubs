@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased] - 2026-01-01
 
 ### Added
+- **Platform connect channel (T296).** A sibling platform (Plannerie) can now
+  provision a creator's entire liteSubs connection with one server-to-server
+  call, so the teacher never creates an account or pastes an API key:
+  `POST /api/platform/connect` (Bearer `PLATFORM_SPONSORSHIP_SECRET`) creates or
+  reuses the account by email, grants sponsored Premium, and mints a scoped API
+  key (`plans`, `customers`, `billing`, `credits:consume`), with an optional
+  Better Auth browser-session handoff for a transparent dashboard return.
+  `POST { action: "disconnect" }` revokes the platform keys and sessions.
+  `GET|POST /api/platform/payments` reads readiness and starts/resumes Stripe
+  Connect onboarding through the same secret, so money setup is the only step
+  the teacher does themselves (a legal requirement, not a UX choice).
+  Purely additive: the dashboard, the key-paste `/api/v1` flow and every other
+  client are unchanged. Proved end-to-end in
+  `lib/platform-connect.integration.test.ts` (7 cases against a real database).
+
+### Added
 - **Platform-sponsored Premium (T289).** A platform that sells its own paid plan
   can include liteSubs Premium in it: `POST /api/platform/sponsorship`
   (Bearer `PLATFORM_SPONSORSHIP_SECRET`) sets `{ email | creatorId, source,
