@@ -183,7 +183,7 @@ Separate Stripe's reported billing period from the period actually paid and gran
   `lib/webhook-invoice.integration.test.ts` (T074): signed events through the
   exported route handlers, with grant-once, redelivery, failed-invoice,
   out-of-order and tamper/forgery cases. The ratified policy is Plannerie's
-  `DECISIONS.md` D068: no rollover, credits expire at the paid period end, grace
+  `DECISIONS.md` D073: no rollover, credits expire at the paid period end, grace
   is Stripe's own retry schedule, and mid-period upgrades are out of scope while
   plan versions are immutable.
 - Use invoice line/service-period information for the purchased subscription item;
