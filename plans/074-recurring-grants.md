@@ -1,6 +1,6 @@
 # T074 / LS010 — Recurring lesson-pack grants: prove what shipped, close the real delta
 
-Status: handoff written 2026-12-15 against Litesubs `7372734` (main, post-T133). LS repo · H3 · P1 · size L→**S** (the audit below shrinks it). Depends on T066 (DONE), T073 (DONE, accepted by the operator 2026-12-15). Unblocks T079's dependency chain at this rung.
+Status: implemented and merged in Litesubs `main` (`d3a8d0e`, 2026-12-15); independent acceptance review 2026-12-22 found no behavioral defect and corrected the D073 reference and signature-test wording on `task/T074-review`. LS repo · H3 · P1 · size L→**S** (the audit below shrinks it). Depends on T066 (DONE), T073 (DONE, accepted by the operator 2026-12-15). Unblocks T079's dependency chain at this rung.
 
 Plannerie-side ledger row: `plans/TRACKING.md` §J. This handoff is committed in the Litesubs repo on branch `task/T074-recurring-grants`.
 
@@ -102,3 +102,9 @@ Everything runs against a disposable PostgreSQL database with the baseline appli
 
 - **The task is smaller than its title.** "Implement recurring grants" became "prove the shipped lifecycle through the signed-webhook boundary and ratify the two open policy questions," because the audit found the implementation already exists and tested. Closing the row on the audit alone would repeat the T099 mistake in reverse; the signed-fixture suite is the part that is genuinely new and cheap.
 - **The Stripe test-clock run is deferred, not refused.** It needs operator authorization for test-mode resources; the offline suite covers every acceptance clause except "Stripe's own scheduler fires," which is Stripe's guarantee, not liteSubs' code.
+
+## Independent review (2026-12-22)
+
+Reviewed on Litesubs `main` `c0599c9` (T074 merge `d3a8d0e`). Targeted suites **13/13** on a fresh disposable DB (`litesubs_t074_review_scratch`, migrated then dropped: new webhook suite + `subscriptions` + `concurrency`), offline `npm test` **192 passed / 0 failed / 56 skipped**, `tsc --noEmit` clean, Biome on touched files at the existing baseline, `git diff --check` clean. No live Stripe call.
+
+The signed-event cases pass: grant-once/redelivery, failed invoice, out-of-order older invoice, tampered/forged signature, and proration-only invoice refusal. Two documentation defects were found and fixed on `task/T074-review`: `CHANGELOG.md` and `docs/SUBSCRIPTIONS.md` cited `D068` for the recurring policy decision, but the recorded decision is **D073** (D068 is the `/wifi` dashboard decision); and the test header claimed `POST` itself was driven for signature cases, while the test actually exercises the SDK `constructEvent` directly and drives exported handlers. Route `POST` switch dispatch remains **NOT VERIFIED** because Next's request-scoped `headers()` cannot be supplied in this harness; the switch mapping was inspected.

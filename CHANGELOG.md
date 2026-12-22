@@ -70,7 +70,7 @@ All notable changes to this project will be documented in this file.
   by the context guard. Mutation-proved twice: bypassing verification fails
   exactly the signature case, and disabling the paid-through boundary guard fails
   exactly the out-of-order case. Policy recorded in Plannerie's `DECISIONS.md`
-  D068: no rollover, period-end expiry, Stripe-managed retry grace, and
+  D073: no rollover, period-end expiry, Stripe-managed retry grace, and
   upgrade/proration rejected for v1 (immutable plan versions; see
   `docs/PLATFORM-BILLING.md` and the T074 handoff).
 - **Credential failures now carry their real status (T280).** Filed out of T067,

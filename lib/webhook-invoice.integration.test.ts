@@ -9,11 +9,11 @@
  * test secret using the installed SDK's `generateTestHeaderString`
  * (`stripe@23.1.0`, `esm/Webhooks.d.ts:74`), never from memory.
  *
- * The `POST` handler itself is driven for the signature cases because the
- * signature leg is the one thing no existing suite covers; the money cases
- * drive the exported handlers directly (the T075 technique — Next's request
- * scope cannot be supplied in a test, and `constructEvent` is proven separately
- * by the POST cases here).
+ * The money cases drive the exported handlers directly (the T075 technique).
+ * The signature cases exercise the SDK's `constructEvent` with locally signed
+ * payloads, exactly as `POST` calls it; `POST` itself is not driven because its
+ * signature leg reads Next's request-scoped `headers()`, which this harness
+ * cannot supply, so route switch dispatch is inspected rather than exercised.
  *
  * Opt-in: set MCP_TEST_DATABASE_URL to a disposable PostgreSQL database.
  */
