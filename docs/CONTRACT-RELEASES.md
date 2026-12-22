@@ -40,9 +40,11 @@ Stated in the artifact and enforced by `lib/contract-compat.test.ts`:
    repo has no git tags, so "source tag" is the source **commit** — recorded
    honestly rather than as a tag that does not exist.
 3. **Verify** with `npx tsx scripts/verify-contract-pin.mts <dir>`: it recomputes
-   sha256 over each file and fails on any mismatch or version drift. A tampered,
-   truncated, or drifted copy fails here rather than surfacing later as a
-   confusing runtime mismatch.
+   sha256 over each file and fails on any checksum mismatch or missing version.
+   The consumer gate also checks the `PIN` version equals `CHECKSUMS.version`
+   (Plannerie's `pnpm check:litesubs-contract`). A tampered, truncated, or
+   drifted copy fails here rather than surfacing later as a confusing runtime
+   mismatch.
 
 ## How LS ships a change
 
