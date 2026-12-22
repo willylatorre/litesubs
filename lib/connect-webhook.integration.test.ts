@@ -7,7 +7,7 @@ import { user } from "@/app/db/schema";
 import { connectedAccounts } from "@/app/db/stripe-connect-schema";
 
 /**
- * T075/LS011: the `account.updated` webhook, proved at the real route handler.
+ * T075/LS011: the `account.updated` webhook, proved at the exported handler.
  *
  * The acceptance asks for "webhook transitions monotonic/idempotent." This test
  * pins what the handler **actually guarantees**, measured from the code rather
@@ -19,12 +19,17 @@ import { connectedAccounts } from "@/app/db/stripe-connect-schema";
  * - `charges_enabled` without the `card_payments` capability does **not** make
  *   the account sellable (the readiness derivation, applied through the webhook).
  * - Country and currency are synced from the snapshot.
+ * - An out-of-order older snapshot is applied as-is and can regress the stored
+ *   state; Stripe's `account.updated` carries no reliable revision to order
+ *   against, so this handler does not claim a never-regress guarantee (recorded
+ *   in `plans/075-connect-hardening.md`).
  *
- * No live Stripe call: the handler verifies a signature over the event body, so
- * the test signs a crafted event with a test secret using the same HMAC scheme
- * Stripe uses. The readiness derivation itself is unit-tested in
- * `lib/connect-readiness.test.ts`; this proves its **application** through the
- * webhook boundary.
+ * No live Stripe call. The handler is driven directly with a constructed
+ * `Stripe.Account` snapshot; the route's `POST` owns signature verification over
+ * the raw event body and is not exercised here (Next's request-scoped headers
+ * are unavailable in this harness). The readiness derivation itself is
+ * unit-tested in `lib/connect-readiness.test.ts`; this proves its **application**
+ * through the webhook handler.
  *
  * Opt-in: set MCP_TEST_DATABASE_URL to a disposable PostgreSQL database.
  */

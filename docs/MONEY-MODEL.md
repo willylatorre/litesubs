@@ -28,10 +28,11 @@ and wallet-customer paths are not authorised.
 
 liteSubs does **not** impose its own country or currency matrix. Stripe reports
 each connected account's `country` and `default_currency`, and liteSubs stores
-and displays them; a plan sells in the currency of its published Stripe Price.
-The actual supported countries and currencies are **whatever Stripe supports for
-the creator's account** — which is why creator-facing copy must state the
-account's own country/currency rather than implying universal availability.
+both; the payments setup displays the account's country, and a plan sells in the
+currency of its published Stripe Price. The actual supported countries and
+currencies are **whatever Stripe supports for the creator's account** — which is
+why creator-facing copy must state the account's own country/currency rather
+than implying universal availability.
 
 This is a deliberate limit, not an oversight: a platform-level matrix would be a
 second source of truth that can disagree with Stripe, and D018 did not make that
@@ -67,6 +68,10 @@ payouts is a legal/ops decision with its own approval, not a code change.
 - `app/api/webhooks/stripe/route.ts` `handleAccountUpdated` — applies Stripe's
   full snapshot (integration-tested in
   `lib/connect-webhook.integration.test.ts`: replay-safe, unknown-account-safe,
-  capability-required, disable-reason-restricting).
+  capability-required, disable-reason-restricting). A delayed out-of-order
+  snapshot is applied as-is and can regress the stored state; Stripe does not
+  reliably provide an event revision to order against, so this is a recorded
+  limit (`plans/075-connect-hardening.md`), not a promised never-regress
+  guarantee.
 - `lib/services/purchase.ts` / `startSubscription` — refuse `PAYMENTS_NOT_READY`
   and `ACCOUNT_MISMATCH` before any provider call.
