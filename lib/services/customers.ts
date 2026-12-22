@@ -33,7 +33,7 @@ import { moneyByCurrency } from "./reporting";
  * commerce counterparty, never a Plannerie user). This derives a stable, opaque
  * reference from (creator, learner) so the same learner maps to the same
  * external id for a given creator, but the id is neither the account id nor
- * reversible to it without the creator's scope.
+ * reversible to it from the reference alone.
  *
  * Derived, not stored: a deterministic hash keeps the projection stateless and
  * avoids a migration. It is per-creator on purpose — the same learner is a

@@ -226,6 +226,19 @@ test("the business projection isolates creators and withholds internals", {
 					row.externalId,
 					"the external id must not correlate across creators",
 				);
+				// The by-id read carries the same projection fields.
+				const single = await call(["customers", learnerA], keyA.key);
+				assert.equal(single.status, 200);
+				const singleBody = (await single.json()) as {
+					externalId: string;
+					asOf?: string;
+				};
+				assert.equal(singleBody.externalId, row.externalId);
+				assert.ok(
+					typeof singleBody.asOf === "string" &&
+						!Number.isNaN(Date.parse(singleBody.asOf)),
+					"GET /customers/:id must carry asOf",
+				);
 			},
 		);
 
