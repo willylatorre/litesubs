@@ -1,6 +1,6 @@
 # T075 / LS011 — Harden creator Connect onboarding and payout status
 
-Status: planned 2026-12-14 against Litesubs `d591f4b` (main, post-T073 merge). LS repo · H3 · P0 · size L.
+Status: implemented and merged in Litesubs `main` (`fa6bfc5`, 2026-12-14); independent acceptance review 2026-12-22 found no behavioral defect and corrected the money-model/test wording on `task/T075-review`. LS repo · H3 · P0 · size L.
 Depends on T065 (DONE, `ba7dd0e`), T066 (DONE, `286c686`). Unblocks T076, T078, T080 and the prepaid-business packet.
 
 Plannerie-side ledger row: `plans/TRACKING.md` §J. This handoff is committed in the Litesubs repo on branch `task/T075-connect-hardening`.
@@ -86,3 +86,9 @@ The webhook test drives the real route handler (the boundary that ships) against
 - **No country/currency enforcement matrix.** Stripe enforces what its account supports; a platform matrix would be a second source of truth and an unmade decision. The doc states what is true instead.
 - **Monotonicity is pinned as "snapshot-as-is + replay-safe," not as a never-regress guarantee**, unless measuring shows the handler already provides more. Stating a guarantee the code does not have is the drift failure this chain keeps catching.
 - **The money-model statement is documentation, not code.** D018 decided it; the task's job is to write it down where it is found, not to re-decide it.
+
+## Independent review (2026-12-22)
+
+Reviewed on Litesubs `main` `fb5bc71`. Connect suites **27/27** on a fresh disposable DB (webhook + readiness + OAuth + disconnect; dropped), offline `npm test` **192 passed / 0 failed / 56 skipped**, `tsc --noEmit` clean, Biome on touched files clean; no live Stripe call.
+
+The review probe confirmed the documented limit: an active, sellable account regresses to `pending`/`chargesEnabled: false` when an older, delayed `account.updated` snapshot is applied after a newer one. This is not fixed here — ordering would need an event revision Stripe does not reliably provide — and is now stated in `docs/MONEY-MODEL.md` and the test header rather than implied away. The test header also stopped claiming the test signs an HMAC event; it drives the exported handler directly, with the route's signature leg left to Stripe's verified `POST` path. `docs/MONEY-MODEL.md` now says the payments setup displays the account **country** (not that it displays both country and default currency; the currency is carried by the published Stripe Price).
