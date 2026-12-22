@@ -1294,7 +1294,7 @@ export const repairOperations = pgTable(
 		targetId: text("target_id").notNull(),
 		/** A dry run records intent without acting; the row proves it was asked for. */
 		dryRun: boolean("dry_run").notNull().default(true),
-		/** `applied`, `refused`, `unsupported`, or `noop` — never an error body. */
+		/** `pending` while the claimed action runs, then `applied`, `noop`, `unsupported`, or `failed` — never an error body. */
 		outcome: text("outcome").notNull(),
 		/** Which credential ran it: `session`, `oauth`, never a key value. */
 		principalKind: text("principal_kind").notNull(),

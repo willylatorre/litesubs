@@ -1,6 +1,6 @@
 # T079 / LS015 — Reconciliation and repair tools: compose the shipped primitives behind one gated surface
 
-Status: handoff written 2026-12-15 against Litesubs `7372734` (main, post-T133). LS repo · H3 · P0 · size M. Depends on T071 (DONE), T074 (proved, implementation merged), T076 (accepted DONE 2026-12-15).
+Status: implemented and merged in Litesubs `main` (`e043b61`, 2026-12-15); independent review found and fixed a concurrent-replay defect on `task/T079-review` (`926c7e8`, 2026-12-22). LS repo · H3 · P0 · size M. Depends on T071 (DONE), T074 (proved, implementation merged), T076 (accepted DONE 2026-12-15).
 
 Plannerie-side ledger row: `plans/TRACKING.md` §J. This handoff is committed in the Litesubs repo on branch `task/T079-reconciliation`.
 
@@ -124,3 +124,15 @@ Out (must not touch):
   primitive; the new code is the report, the dry-run/operation-id discipline, and the audit rows.
 - **Two finding kinds are report-only on purpose.** Repairing a paid purchase with no ledger row
   means deciding *why* it is missing; a tool that guesses is worse than a report that says so.
+
+## Independent review fix (2026-12-22)
+
+The merged implementation checked `repairOperations` for an existing `operationId`, ran the repair primitive, then inserted the audit row. The code comment claimed the row was written before the action, but it was not: two concurrent requests with the same `operationId` could both pass the pre-check and reach the repair primitive. The review probe reproduced this on an exhausted delivery — two outbound HTTP requests and one request rejected by a raw database error instead of `OPERATION_ALREADY_RECORDED/409` — and a crash mid-action would lose the audit row.
+
+Fixed on `task/T079-review` (`926c7e8`):
+
+- `runRepair` now claims the operation atomically with `insert … onConflictDoNothing` on the unique `(creator_id, operation_id)` index before calling the primitive; a lost claim answers `OPERATION_ALREADY_RECORDED/409`. The outcome is written back afterwards (`pending` while running, then `applied`/`noop`/`unsupported`), with `failed` recorded if the primitive throws; no error body enters the audit.
+- `closePayment`'s outcome now re-reads the payment, so a concurrent fulfillment that wins the conditional update reports `noop` instead of `applied`.
+- `lib/reconcile.integration.test.ts` adds a concurrent duplicate-`operationId` delivery case proving one outbound request, one audit row, and one `409` rejection.
+
+Verified on a fresh disposable database migrated with `migrate deploy`: full `npm test` **377 passed / 0 failed** including the two reconcile suites, `tsc --noEmit` clean, `biome check` on touched files at the same 4-error/3-warning baseline, `git diff --check` clean. No schema change; only a comment on `outcome` was clarified.

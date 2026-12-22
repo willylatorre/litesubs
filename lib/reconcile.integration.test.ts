@@ -15,6 +15,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { eq } from "drizzle-orm";
 import { db } from "@/app/db";
@@ -36,6 +37,7 @@ import {
 } from "@/lib/services/reconcile";
 import {
 	type Principal,
+	ServiceError,
 	sessionPrincipal,
 } from "@/lib/services/principal";
 import { grantTestPremium } from "@/lib/test-premium";
@@ -311,7 +313,7 @@ test("reconciliation detects seeded mismatches and repairs converge", {
 	const ops = await db.query.repairOperations.findMany({
 		where: eq(repairOperations.creatorId, creatorId),
 	});
-	assert.equal(ops.length, 4, "dry, refused-replay (not recorded), live, noop");
+	assert.equal(ops.length, 4, "dry, second dry with used id, live, noop");
 	const audit = JSON.stringify(ops);
 	assert.ok(!audit.includes("whsec"), "the audit carries no secrets");
 	assert.ok(!audit.includes("payload"), "the audit carries no payloads");
@@ -343,4 +345,90 @@ test("reconciliation detects seeded mismatches and repairs converge", {
 		deliveryRepair.outcome === "applied" || deliveryRepair.outcome === "noop",
 		`the delivery repair ran (${deliveryRepair.outcome})`,
 	);
+});
+
+test("a concurrent duplicate operationId cannot run a repair twice", {
+	skip: !process.env.MCP_TEST_DATABASE_URL,
+}, async () => {
+	assert.equal(process.env.DATABASE_URL, process.env.MCP_TEST_DATABASE_URL);
+
+	const creatorId = randomUUID();
+	await db.insert(user).values({
+		id: creatorId,
+		name: "T079 concurrent creator",
+		email: `${creatorId}@example.test`,
+	});
+	await grantTestPremium(creatorId);
+	const principal = sessionPrincipal(creatorId);
+
+	let requests = 0;
+	const server = createServer((_req, res) => {
+		requests += 1;
+		res.statusCode = 500;
+		res.end("fail");
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	try {
+		const address = server.address();
+		assert.ok(address && typeof address !== "string");
+		const [endpoint] = await db
+			.insert(webhookEndpoints)
+			.values({
+				creatorId,
+				name: "t079 concurrent endpoint",
+				url: `http://127.0.0.1:${address.port}/hook`,
+				signingSecret: "whsec_t079_concurrent_test",
+				events: ["credits.changed"],
+				active: true,
+			})
+			.returning();
+		const deliveryId = randomUUID();
+		await db.insert(webhookDeliveries).values({
+			id: deliveryId,
+			creatorId,
+			endpointId: endpoint.id,
+			eventId: `evt_t079_concurrent_${randomUUID()}`,
+			eventType: "credits.changed",
+			payload: "{}",
+			status: "failed",
+			attempts: 7,
+			responseStatus: 500,
+			createdAt: OLD,
+		});
+
+		const operationId = `op_${randomUUID()}`;
+		const results = await Promise.allSettled([
+			runRepair(principal, {
+				kind: "delivery_exhausted",
+				targetId: deliveryId,
+				operationId,
+				dryRun: false,
+			}),
+			runRepair(principal, {
+				kind: "delivery_exhausted",
+				targetId: deliveryId,
+				operationId,
+				dryRun: false,
+			}),
+		]);
+		const fulfilled = results.filter((result) => result.status === "fulfilled");
+		const rejected = results.filter(
+			(result): result is PromiseRejectedResult => result.status === "rejected",
+		);
+		assert.equal(fulfilled.length, 1, "one operation wins");
+		assert.equal(rejected.length, 1, "the concurrent replay is refused");
+		assert.ok(
+			rejected[0].reason instanceof ServiceError &&
+				rejected[0].reason.code === "OPERATION_ALREADY_RECORDED" &&
+				rejected[0].reason.status === 409,
+			"the replay is refused with OPERATION_ALREADY_RECORDED/409",
+		);
+		assert.equal(requests, 1, "the repair action runs once, not twice");
+		const ops = await db.query.repairOperations.findMany({
+			where: eq(repairOperations.creatorId, creatorId),
+		});
+		assert.equal(ops.length, 1, "exactly one audit row was claimed");
+	} finally {
+		server.close();
+	}
 });
