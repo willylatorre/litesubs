@@ -307,7 +307,10 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		scopes: ["customers:read"],
 		summary: "One customer's balances and money by currency.",
 		response: {
-			customer: "CustomerView",
+			customer: "CustomerSummary — id, name, email",
+			externalId:
+				"string — stable opaque per-(creator, learner) customer reference (cus_ext_…)",
+			asOf: "string — ISO instant the balance was computed",
 			money:
 				"Record<currency, amount> — confirmed money this customer paid this creator",
 			enrollments: "Enrollment[] with computed credits and billingSubscription",

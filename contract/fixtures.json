@@ -47,8 +47,10 @@
     "method": "GET",
     "path": "/api/v1/customers/:id",
     "responseFields": {
-      "customer": "CustomerView",
+      "asOf": "string — ISO instant the balance was computed",
+      "customer": "CustomerSummary — id, name, email",
       "enrollments": "Enrollment[] with computed credits and billingSubscription",
+      "externalId": "string — stable opaque per-(creator, learner) customer reference (cus_ext_…)",
       "money": "Record<currency, amount> — confirmed money this customer paid this creator"
     },
     "scopes": [

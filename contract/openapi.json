@@ -524,12 +524,20 @@
                 "schema": {
                   "description": "Field contract (descriptive):",
                   "properties": {
+                    "asOf": {
+                      "description": "string — ISO instant the balance was computed",
+                      "type": "string"
+                    },
                     "customer": {
-                      "description": "CustomerView",
+                      "description": "CustomerSummary — id, name, email",
                       "type": "string"
                     },
                     "enrollments": {
                       "description": "Enrollment[] with computed credits and billingSubscription",
+                      "type": "string"
+                    },
+                    "externalId": {
+                      "description": "string — stable opaque per-(creator, learner) customer reference (cus_ext_…)",
                       "type": "string"
                     },
                     "money": {

@@ -1,6 +1,6 @@
 # T078 / LS014 — Expose a minimal trusted business projection
 
-Status: planned 2026-12-14 against Litesubs `5fdda8b` (main, post-T076 merge). LS repo · H3 · P1 · size M.
+Status: implemented and merged in Litesubs `main` (`bae6cbc`, 2026-12-14); independent acceptance review 2026-12-22 found no behavioral defect and updated the by-id contract fields/coverage and reference wording on `task/T078-review`. LS repo · H3 · P1 · size M.
 Depends on T068 (DONE, `42d3285`), T069 (**REJECTED**, D066 — the "link" is the T201 key-paste connection), T070 (**REJECTED**, D065 — the credit operations exist), T077 (decision-blocked, founder fee gate — **not a prerequisite for the read projection**, see scope). Unblocks T080.
 
 Plannerie-side ledger row: `plans/TRACKING.md` §J. This handoff is committed in the Litesubs repo on branch `task/T078-business-projection`.
@@ -94,3 +94,9 @@ The proof suite drives the real `/api/v1` handler with two creators' machine cre
 - **`asOf` is read-time, not a cache timestamp.** The balance is computed at read, so claiming a "last updated" time would imply a cache that does not exist. The honest `asOf` is the read instant; the contract says so.
 - **External id is derived, not stored, unless derivation fails.** A deterministic per-(creator, learner) hash keeps the projection stateless and avoids a migration; a stored id is a decision point, recorded not assumed.
 - **T077 is not a prerequisite.** The read projection reads what exists (plans, customers, credits, money); the fee/entitlement decision does not gate reading them.
+
+## Independent review (2026-12-22)
+
+Reviewed on Litesubs `main` `81037f7` (T078 merge `bae6cbc`). Targeted `business-projection` + `integration-contract` suites **13/13** on a fresh disposable DB (`litesubs_t078_review_scratch`, migrated then dropped), offline `npm test` **192 passed / 0 failed / 56 skipped**, `tsc --noEmit` clean, Biome on touched files at baseline, `git diff --check` clean. No live Stripe call.
+
+Review corrections on `task/T078-review`: the contract entry for `GET /customers/:id` was not updated with the new `externalId`/`asOf` fields (only `GET /customers` was), so the artifact under-described the by-id projection; fixed in `lib/contract.ts`, regenerated `contract/`, and extended the projection test to assert `externalId`/`asOf` through `GET /customers/:id`. Corrected `externalCustomerId`'s comment: the reference is unkeyed `sha256(creator:learner)` and is not reversible from the reference alone; no scope secret is involved (it is still creator-scoped so ids do not correlate across creators).
