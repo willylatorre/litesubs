@@ -1,6 +1,6 @@
 # T080 / LS016 — Maintain shared integration contract releases
 
-Status: planned 2026-12-14 against Litesubs `bae6cbc` (main, post-T078 merge). LS + P · H3 · P1 · size M.
+Status: implemented and merged in Litesubs `main` (`3f095d7`, 2026-12-14) with Plannerie pin work (original `2ef0f88`, current pin refreshed in T080 acceptance); independent acceptance review 2026-12-22 found no defect in the release/pin tools and corrected the verifier wording on `task/T080-review`. LS + P · H3 · P1 · size M.
 Depends on T068 (DONE, `42d3285`), T071 (DONE, `148d0f1`), T078 (merged `bae6cbc`). Unblocks T086, T087, T088 and the cross-repo acceptance.
 
 Plannerie-side ledger row: `plans/TRACKING.md` §J. **This task spans two repositories.** Litesubs work happens on branch `task/T080-contract-releases` in the Litesubs worktree; Plannerie work happens on the Plannerie task branch. The two are committed and reviewed separately; neither push depends on the other.
@@ -91,3 +91,11 @@ Litesubs: the compat test is pure (no DB) — it compares artifact structures. T
 - **No generated client.** LITESUBS.md says "generated client if useful" and forbids requiring a registry/submodule; the first integration needs the artifact + pin, not a client. A client is a follow-up if a consumer needs one.
 - **The Plannerie pin verifies integrity, not call-site conformance.** Vendoring the contract proves what exists; proving every Plannerie call matches it is a separate adapter-conformance task. Stated, not implied.
 - **"Source tag" is a commit SHA, not a git tag** — the repo has no tags, so the PIN records the source commit. Recorded because the acceptance says "source tag/checksum."
+
+## Independent review (2026-12-22)
+
+Reviewed on Litesubs `main` `9946932` (T080 merge `3f095d7`). `contract-compat` + `contract` suites **14/14** (additive accepted, removed path/method/error code and changed error status rejected, regeneration byte-identical); `verify-contract-pin.mts contract` passed on the published copy and failed on a deliberately tampered copy; `tsc --noEmit` clean; Biome on new files clean; `git diff --check` clean. Plannerie `node scripts/check-litesubs-contract.mjs` passed on the vendored pin.
+
+**Known open finding (recorded by T281, not fixed here):** `scripts/emit-contract.mts` emits `200 Success` for every endpoint while create routes return `201` (`POST plans`, `customers`, `checkouts`, `integrationkeys`, `webhooks`, `repairs`). Plannerie accepts 2xx, and fixing it would reshape `lib/contract.ts`/assert the artifact, which the T080 handoff explicitly excludes; it remains a contract-surface follow-up.
+
+**Review correction:** `docs/CONTRACT-RELEASES.md` claimed the verifier fails on version drift; it checks checksum mismatches and missing version, while the PIN-vs-CHECKSUMS version equality is enforced by Plannerie's consumer gate (`scripts/check-litesubs-contract.mjs`). Corrected. T080's Plannerie pin was refreshed to current LS `main` so the consumer copy includes the T078 projection fields.
