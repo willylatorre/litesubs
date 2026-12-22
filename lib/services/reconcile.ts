@@ -247,9 +247,10 @@ export const repairInput = z.object({
 /**
  * One repair operation. Dry-run first by construction; a live run requires the
  * explicit flag AND an operationId that has never been used by this creator.
- * The operation row is written **before** the action so a crash mid-repair
- * still leaves the audit trail, and the unique index is what makes the whole
- * path replay-safe.
+ * The operation row is claimed **before** the action, by inserting it through
+ * the unique `(creator_id, operation_id)` index, so a concurrent replay is
+ * refused before it can reach a repair primitive and a crash mid-repair still
+ * leaves the audit trail. The outcome is written back once the action settles.
  */
 export async function runRepair(principal: Principal, input: unknown) {
 	requireScope(principal, "webhooks:manage");
@@ -266,13 +267,29 @@ export async function runRepair(principal: Principal, input: unknown) {
 	if (parsed.kind !== "payment_stuck_pending" && parsed.kind !== "delivery_exhausted")
 		throw new ServiceError("INVALID_INPUT", "Unsupported repair kind", 400);
 
-	const existing = await db.query.repairOperations.findFirst({
-		where: and(
-			eq(repairOperations.creatorId, principal.creatorId),
-			eq(repairOperations.operationId, parsed.operationId),
-		),
-	});
-	if (existing)
+	const target = await findTarget(principal, parsed);
+	if (!target)
+		throw new ServiceError("NOT_FOUND", "No such target for this creator", 404);
+
+	// Claim the operationId atomically. `DO NOTHING` on the unique index is the
+	// idempotency boundary: a sequential or concurrent replay gets no row back
+	// and is refused with 409 before any repair action can run.
+	const [claimed] = await db
+		.insert(repairOperations)
+		.values({
+			creatorId: principal.creatorId,
+			operationId: parsed.operationId,
+			findingKind: parsed.kind,
+			targetId: parsed.targetId,
+			dryRun: parsed.dryRun,
+			outcome: "pending",
+			principalKind: principal.kind,
+		})
+		.onConflictDoNothing({
+			target: [repairOperations.creatorId, repairOperations.operationId],
+		})
+		.returning({ id: repairOperations.id });
+	if (!claimed)
 		throw new ServiceError(
 			"OPERATION_ALREADY_RECORDED",
 			"This operationId has already been used; repairs are not replayable",
@@ -282,34 +299,28 @@ export async function runRepair(principal: Principal, input: unknown) {
 	let outcome: string;
 	let applied = false;
 
-	if (parsed.dryRun) {
-		// A dry run verifies the target exists and belongs to this creator, and
-		// records that it would have run. It changes nothing.
-		const target = await findTarget(principal, parsed);
-		if (!target)
-			throw new ServiceError(
-				"NOT_FOUND",
-				"No such target for this creator",
-				404,
-			);
-		outcome = "noop";
-	} else {
-		const target = await findTarget(principal, parsed);
-		if (!target)
-			throw new ServiceError("NOT_FOUND", "No such target for this creator", 404);
-		outcome = await applyRepair(principal, parsed, target);
-		applied = outcome === "applied";
+	try {
+		if (parsed.dryRun) {
+			// A dry run verifies the target exists and belongs to this creator,
+			// and records that it would have run. It changes nothing.
+			outcome = "noop";
+		} else {
+			outcome = await applyRepair(principal, parsed, target);
+			applied = outcome === "applied";
+		}
+		await db
+			.update(repairOperations)
+			.set({ outcome })
+			.where(eq(repairOperations.id, claimed.id));
+	} catch (error) {
+		// Leave an audit trail for the attempted operation, but never store the
+		// error body — outcome is a stable word, not a payload.
+		await db
+			.update(repairOperations)
+			.set({ outcome: "failed" })
+			.where(eq(repairOperations.id, claimed.id));
+		throw error;
 	}
-
-	await db.insert(repairOperations).values({
-		creatorId: principal.creatorId,
-		operationId: parsed.operationId,
-		findingKind: parsed.kind,
-		targetId: parsed.targetId,
-		dryRun: parsed.dryRun,
-		outcome,
-		principalKind: principal.kind,
-	});
 
 	return {
 		operationId: parsed.operationId,
@@ -362,7 +373,11 @@ async function applyRepair(
 		// `closePayment` is conditional on `status = pending`, so a concurrent
 		// fulfillment wins and this becomes a no-op instead of a double write.
 		await closePayment(target.row.stripeCheckoutId, "expired");
-		return "applied";
+		const closed = await db.query.payments.findFirst({
+			where: eq(payments.id, target.row.id),
+			columns: { status: true },
+		});
+		return closed?.status === "expired" ? "applied" : "noop";
 	}
 	// A delivery retry is the existing, rate-limited, scoped primitive.
 	await retryDelivery(principal, target.row.id);
