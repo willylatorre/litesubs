@@ -93,27 +93,6 @@ Constraints that keep this honest:
   charge, and its webhook events are distinguished by the absence of
   `event.account`.
 
-## Slices
-
-- **R1 — Remove bookings and calendar.** **Done** (`0018`). Scheduler, Google
-  integration, booking-only notifications and their tables deleted; `/book/*`
-  redirects to PLANNERIE_URL.
-- **R2 — Remove the commission.** **Done** (`0019`). No fee is attached to
-  either checkout path; the `> 0` constraint is relaxed; pricing, terms,
-  privacy, FAQ and the landing diagram rewritten.
-- **R3 — Entitlements.** **Done** (`0020`, `0021`). Tier derived from the
-  platform subscription; free cap of two plans; Premium gates on recurring
-  plans and developer features, enforced in services *and* in front of
-  `/api-key/create` and `integrationkeys`.
-- **R4 — Premium billing.** **Done on `@better-auth/stripe`** instead of a
-  hand-rolled service; `creator_entitlements` was dropped so entitlement has one
-  source. See `docs/PLATFORM-BILLING.md`. **Verified end to end 2026-11-23**
-  against real test-mode Stripe through the real webhook route; the same run
-  found and fixed a defect where a failed renewal granted a month nobody paid for
-  (`0022`, `paid_through_at`). Remaining: live Stripe configuration (endpoint,
-  secret, live price) and one real live charge — listed as the operator
-  checklist.
-
 ## Related
 
 - `docs/PLATFORM-BILLING.md` — the creator's own $5/mo tier.

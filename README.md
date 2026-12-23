@@ -74,6 +74,19 @@ Two gotchas found the hard way:
   `BETTER_AUTH_SECRET` at creation; a database seeded before the secret was
   loaded fails with `Failed to decrypt private key`, not a clear config error.
 
+`npm test` also runs a safe-target guard: database URLs must point to a local
+database whose name carries a disposable marker (`test`, `verify`, `scratch`,
+`migration`, …), and `MIGRATION_TEST_DATABASE_URL` must differ from
+`DATABASE_URL` because the migration suite drops and recreates its database.
+
+## Database migrations
+
+Apply migrations with `npm run db:migrate`. **Do not run `drizzle-kit generate` on
+this tree.** The committed snapshots stop at `0017` while later migrations are
+hand-written, so `generate` fails or would emit SQL that conflicts with migrations
+that already shipped. New migrations are hand-written and added to the Drizzle
+journal; `lib/migration-inventory.test.ts` pins the current snapshot gap.
+
 ## Styling
 
 This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.

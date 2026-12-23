@@ -107,9 +107,9 @@ Thresholds are exported (`STALE_PENDING_PAYMENT_MS`, `UNCREDITED_INVOICE_MS`,
 
 ## Reading the credit section
 
-`credit_grants` is the source of truth; `enrollments.credits` is a cache (see
-`docs/VERIFICATION.md`, "Which balance model is authoritative"). This surface
-reads the grants, never the column:
+`credit_grants` is the source of truth; `enrollments.credits` is a cache
+maintained by `lib/services/credit-balance.ts`. This surface reads the grants,
+never the column:
 
 - `grantedUnits` = Σ `amount`
 - `remainingUnits` = Σ `remaining` (expired rows included)
@@ -138,7 +138,8 @@ needs.
 - No admin role.
 - No write path: this surface reports state and retries nothing.
 - No migration and no schema change. `drizzle-kit generate` remains unusable
-  (see `docs/VERIFICATION.md`); nothing here needed one.
+  (see [Database migrations](../README.md#database-migrations)); nothing here
+  needed one.
 
 ## One maintenance hook, added by T124
 

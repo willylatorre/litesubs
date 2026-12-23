@@ -2,7 +2,7 @@
 --
 -- Applied by hand for the same reason `0024`–`0029` were: `drizzle-kit
 -- generate` cannot run on this tree (the snapshots stop at `0017`). See
--- docs/VERIFICATION.md. One new table; nothing existing is altered.
+-- README.md#database-migrations. One new table; nothing existing is altered.
 --
 -- A platform that sells its own paid plan may include liteSubs Premium in it.
 -- Sponsorship is a separate table from `litesub_subscription` on purpose: that

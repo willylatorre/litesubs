@@ -1,9 +1,8 @@
 # The money model (T075/LS011)
 
 What liteSubs supports for taking money and paying creators, stated explicitly
-so nobody has to infer it from code. This is the record D018 (Plannerie
-`plans/DECISIONS.md`) decided; it is written here because this is the repo where
-a creator or integrator looks.
+so nobody has to infer it from code. This is the record D018 decided; it is
+written here because this is the repo where a creator or integrator looks.
 
 ## One provider: Stripe Connect
 
@@ -71,7 +70,6 @@ payouts is a legal/ops decision with its own approval, not a code change.
   capability-required, disable-reason-restricting). A delayed out-of-order
   snapshot is applied as-is and can regress the stored state; Stripe does not
   reliably provide an event revision to order against, so this is a recorded
-  limit (`plans/075-connect-hardening.md`), not a promised never-regress
-  guarantee.
+  limit, not a promised never-regress guarantee.
 - `lib/services/purchase.ts` / `startSubscription` — refuse `PAYMENTS_NOT_READY`
   and `ACCOUNT_MISMATCH` before any provider call.

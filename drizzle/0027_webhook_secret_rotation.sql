@@ -2,7 +2,7 @@
 --
 -- Applied by hand for the same reason `0024`–`0026` were: `drizzle-kit
 -- generate` cannot run on this tree (the snapshots stop at `0017`). See
--- docs/VERIFICATION.md. Two nullable columns on an existing table; nothing
+-- README.md#database-migrations. Two nullable columns on an existing table; nothing
 -- existing is altered, and no default backfill is needed because a null
 -- previous secret simply means "never rotated".
 

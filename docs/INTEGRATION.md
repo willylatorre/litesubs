@@ -320,7 +320,7 @@ is worse than a report that says so.
 
 The ticket's "stuck reservations" is reservation-lifecycle vocabulary that D065
 removed from the contract; the four kinds above are the shapes that actually
-exist. See `plans/079-reconciliation.md`.
+exist.
 
 ## Brand
 
@@ -340,47 +340,6 @@ commit makes review harder.
 
 Attribution must not imply subordination: "by Plannerie" says who made it, not
 who it is only for. The product still has to work for any platform.
-
-## Slices
-
-- **I1 — key minting.** **Done.** `POST /api/v1/integrationkeys` (OAuth
-  connection only — a key must not mint another key, or one leaked key escalates
-  to a fresh long-lived credential), `GET` to list metadata, `DELETE /:id` to
-  revoke. A second mint refuses with `KEY_EXISTS` because the secret cannot be
-  shown twice. The key it mints carries consumption **and** management scopes, so
-  one key drives the integration. Proven by
-  `lib/integration-contract.integration.test.ts`.
-
-  **Recovery when the secret is lost** (there is no re-read): `GET
-  /api/v1/integrationkeys` lists what the connection minted, `DELETE
-  /api/v1/integrationkeys/:id` revokes one, then `POST` mints a new secret. The
-  list is by ownership marker, not by display name, so a caller that chose a
-  custom name can still find and revoke its own key.
-
-  > **Defect found and fixed (2026-11-23).** Ownership was matched on the display
-  > name (`"Platform consumption"`). Two consequences: a creator who happened to
-  > name their own dashboard key the same way got `KEY_EXISTS` for a key the
-  > connection did not own; and a caller that passed a different `name` minted a
-  > credential that `GET` did not list and `DELETE` refused with `NOT_FOUND` — a
-  > key able to spend the creator's balance that the connection that created it
-  > could not revoke. Ownership is now a metadata marker,
-  > `litesubsIntegrationKey`, which requires `apiKey.enableMetadata: true`.
-- **I0 — keys carry creator scopes.** **Done.** `apiKeyPrincipal` derives scopes
-  from the stored key, so a pasted key authorizes management without an OAuth app.
-  `GET /api/v1/me` exists so a client can learn whose account a key acts for.
-- **I2 — customer provisioning.** **Done.** `POST /api/v1/customers`, idempotent
-  per `(creator, email)`, creates an unclaimed account, links a
-  `creator_customers` row, and emails nothing. Passing an optional `plan` also
-  enrolls the customer, which is what makes them immediately grantable. Proven:
-  the customer is granted and debited while `emailVerified` is still false, using
-  the endpoint rather than a hand-inserted enrollment.
-- **I3 — the enable flow in Plannerie.** Not started (Plannerie side). Two
-  buttons, one connection per teacher, Stripe onboarding surfaced only when it
-  blocks selling. Depends on I1 and I2, both done.
-- **I4 — brand subtitle.** **Done.** `AnimatedLogo subtitle`, metadata title
-  template + OpenGraph siteName, and Organization JSON-LD with
-  `parentOrganization`. Prose casing normalised in 59 files; wire headers and
-  URLs deliberately untouched.
 
 ## STOP conditions
 

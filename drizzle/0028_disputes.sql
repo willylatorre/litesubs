@@ -2,7 +2,7 @@
 --
 -- Applied by hand for the same reason `0024`–`0027` were: `drizzle-kit
 -- generate` cannot run on this tree (the snapshots stop at `0017`). See
--- docs/VERIFICATION.md. One new table; nothing existing is altered.
+-- README.md#database-migrations. One new table; nothing existing is altered.
 --
 -- A dispute is money taken back by the bank, not returned by the creator. The
 -- row records that it happened, on which account and receipt, so the creator

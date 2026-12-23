@@ -2,7 +2,7 @@
 --
 -- Applied by hand for the same reason `0024`–`0028` were: `drizzle-kit
 -- generate` cannot run on this tree (the snapshots stop at `0017`). See
--- docs/VERIFICATION.md. One new table; nothing existing is altered.
+-- README.md#database-migrations. One new table; nothing existing is altered.
 --
 -- ## One row is one repair operation, not one finding
 --

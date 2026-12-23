@@ -566,9 +566,3 @@ For an explicitly approved deployed checkout check, run
 It refuses live Stripe keys, creates two disposable accounts and a $1 plan,
 validates an unpaid invoice checkout and its metadata, expires it, and removes
 the app fixtures and Stripe test customers. It never submits a payment.
-
-## Final product tasks
-
-- [x] Announce MCP availability on the landing page, with links to connection and API docs.
-- [x] Publish `/docs` covering REST API authentication/endpoints and remote MCP connection/usage (also available in `/dashboard/developers`).
-- [x] Add `/dashboard/developers/api-keys` for token generation/revocation using Better Auth's key UI, with a sidebar entry.

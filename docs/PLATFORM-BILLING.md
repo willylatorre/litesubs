@@ -204,65 +204,6 @@ Dashboard prerequisite (operator, not agent): create a second endpoint at
 the Connect endpoint — platform events arriving there would fail the
 `event.account` check by design, and that failure is correct.
 
-## Ordered work
-
-Each step is separately verifiable.
-
-### 1. Schema and migration (`0021_platform_billing.sql`)
-
-- Add `user.stripe_customer_id text unique`.
-- Create `subscription` with the plugin's exact field set, plus `createdAt`/
-  `updatedAt`. `plan` and `referenceId` not null; the rest nullable where the
-  plugin declares them optional.
-- Drop `creator_entitlements` and the `creator_tier` /
-  `creator_subscription_status` enums.
-- Export the table as `subscription` (singular) from `app/db/schema.ts` so the
-  Drizzle adapter's `fullSchema` resolves the model name. `usePlural` stays off.
-
-Verification: replay all migrations on a disposable DB; assert `subscription`
-exists, `subscriptions` still holds every Connect row, and dropping
-`creator_entitlements` takes no other table with it.
-
-### 2. Plugin wiring (`lib/auth.ts`)
-
-- Add `stripe({ stripeClient, stripeWebhookSecret, subscription: { enabled: true,
-  plans: [{ name: 'premium', priceId }] }, createCustomerOnSignUp: false })`.
-- `plans` is built from env; if `STRIPE_PREMIUM_PRICE_ID` is absent, **omit the
-  plugin entirely** (as Plannerie does) rather than registering a plan with no
-  price, which would throw at checkout with a less clear error.
-- Keep `nextCookies()` last.
-- Update the stale comment that says "No Stripe customer plugin" — it was true
-  when there was no platform customer and is now false for this domain.
-
-### 3. Entitlement derivation (`lib/services/entitlements.ts`)
-
-- Read `subscription` where `referenceId = creatorId`, pick the active row.
-- Derive tier from plan + status + `periodEnd`. Keep `planCount` from `plans`.
-- Delete `grantTestPremium`'s dependency on `creator_entitlements`; insert a
-  `subscription` row instead.
-
-### 4. Billing surface
-
-- `/dashboard/billing` actions call `auth.api.upgradeSubscription` /
-  `createBillingPortal` instead of `premium.ts`.
-- Delete `lib/services/premium.ts` and `app/actions/billing.ts`, or reduce them
-  to thin wrappers over `auth.api.*` that bind the session and map errors.
-- Keep the page's copy; only the transport changes.
-
-### 5. Tests
-
-- Migration test for `0021` (money rows survive; `subscription` shape correct)
-  and `0022` (the paid-through backfill only trusts fully paid rows).
-- Entitlement derivation unit tests in `lib/entitlements.test.ts`: active → premium;
-  `past_due` whose `paidThroughAt` is in the future → premium; `canceled` with a
-  future `paidThroughAt` → premium; missing row → free; expired → free; and the
-  failed-renewal trap — `periodEnd` in the future but `paidThroughAt` in the past
-  → free.
-- `lib/platform-billing.integration.test.ts` exercises the same rules through
-  real services and a real database.
-- Replace `grantTestPremium` fixtures; re-run the full integration suite with the
-  new premium fixture.
-
 ## Open questions — decided
 
 1. **Renewal freshness.** **Answered 2026-11-23: yes.** `customer.subscription.updated`
@@ -285,17 +226,6 @@ exists, `subscriptions` still holds every Connect row, and dropping
 - Annual pricing, trials, proration policy, multiple tiers, per-seat billing.
 - Any change to the Connect charge path (`subscriptions`, `payments`,
   `credit_*`), which is a different domain and stays exactly as it is.
-
-## STOP conditions
-
-- The plugin would need to write into `subscriptions` or read
-  `connectedAccounts`. That is a domain leak; stop and reconsider rather than
-  map it.
-- A single webhook secret would have to serve both endpoints. It cannot; stop
-  and get the second secret configured.
-- Entitlement is derived from `periodEnd` rather than `paidThroughAt`. Stripe
-  advances `periodEnd` before payment, so that rule grants unpaid periods; stop
-  and resolve the paid boundary from invoices instead.
 
 ## Operator checklist (not agent-doable)
 

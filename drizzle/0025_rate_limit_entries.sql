@@ -2,7 +2,7 @@
 --
 -- Applied by hand for the same reason `0024` was: `drizzle-kit generate` cannot
 -- run on this tree (the snapshots stop at `0017` and diffing against them
--- re-emits migrations that already shipped). See docs/VERIFICATION.md. This
+-- re-emits migrations that already shipped). See README.md#database-migrations. This
 -- change adds one table and two indexes and alters nothing, so a generated
 -- migration would have emitted exactly these statements.
 --

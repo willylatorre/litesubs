@@ -22,7 +22,7 @@ import { connectedAccounts } from "@/app/db/stripe-connect-schema";
  * - An out-of-order older snapshot is applied as-is and can regress the stored
  *   state; Stripe's `account.updated` carries no reliable revision to order
  *   against, so this handler does not claim a never-regress guarantee (recorded
- *   in `plans/075-connect-hardening.md`).
+ *   in `docs/MONEY-MODEL.md`).
  *
  * No live Stripe call. The handler is driven directly with a constructed
  * `Stripe.Account` snapshot; the route's `POST` owns signature verification over
