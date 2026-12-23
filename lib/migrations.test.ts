@@ -51,6 +51,8 @@ const MIGRATIONS = [
 	"drizzle/0029_repair_operations.sql",
 	// T289 added a hand-written table migration (creator sponsorship).
 	"drizzle/0030_creator_sponsorship.sql",
+	// T077 added hand-written sponsorship revision/expiry columns.
+	"drizzle/0031_sponsorship_revision_expiry.sql",
 ];
 
 /**

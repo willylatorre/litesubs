@@ -116,6 +116,8 @@ test("the snapshot gap is exactly the documented set", () => {
 		// T289 added a hand-written table migration (creator_sponsorship), for the
 		// same reason.
 		"0030_creator_sponsorship",
+		// T077 added revision/expiry columns to the hand-written sponsorship table.
+		"0031_sponsorship_revision_expiry",
 	]);
 });
 

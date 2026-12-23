@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/app/db";
 import {
 	type creatorTierEnum,
@@ -176,6 +176,10 @@ export async function getEntitlement(creatorId: string): Promise<Entitlement> {
 			where: and(
 				eq(creatorSponsorship.creatorId, creatorId),
 				eq(creatorSponsorship.active, true),
+				or(
+					isNull(creatorSponsorship.expiresAt),
+					gt(creatorSponsorship.expiresAt, new Date()),
+				),
 			),
 		}),
 		db

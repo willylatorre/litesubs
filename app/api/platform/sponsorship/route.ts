@@ -12,8 +12,10 @@ export const runtime = "nodejs";
  * Bearer, compared in constant time — the same posture as the observability
  * endpoint; liteSubs has no admin role and this is a machine-to-machine call).
  *
- * `POST { creatorId | email, source, active }` — activates or revokes a
- * platform sponsorship. Idempotent: a repeated call sets the same value.
+ * `POST { creatorId | email, source, active, revision?, expiresAt? }` —
+ * activates or revokes a platform sponsorship. A lower revision than the stored
+ * one is refused `409 STALE_SPONSORSHIP`; the same revision + payload is
+ * idempotent. `expiresAt` bounds an active sponsorship to the paid period.
  */
 export async function POST(request: Request) {
 	const verdict = verifyOperatorSecret(
@@ -39,12 +41,27 @@ export async function POST(request: Request) {
 			email?: unknown;
 			source?: unknown;
 			active?: unknown;
+			revision?: unknown;
+			expiresAt?: unknown;
 		};
 		const result = await setSponsorship({
-			creatorId: typeof body.creatorId === "string" ? body.creatorId : undefined,
+			creatorId:
+				typeof body.creatorId === "string" ? body.creatorId : undefined,
 			email: typeof body.email === "string" ? body.email : undefined,
 			source: typeof body.source === "string" ? body.source : "",
 			active: body.active === true,
+			revision:
+				body.revision === undefined
+					? undefined
+					: typeof body.revision === "number"
+						? body.revision
+						: Number.NaN,
+			expiresAt:
+				body.expiresAt === undefined || body.expiresAt === null
+					? undefined
+					: typeof body.expiresAt === "string"
+						? body.expiresAt
+						: "",
 		});
 		return Response.json(result, {
 			status: 200,
