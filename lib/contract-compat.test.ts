@@ -20,8 +20,12 @@ import { sha256, stableStringify } from "@/lib/contract";
  * otherwise.
  */
 
+type Operation = {
+	summary?: string;
+	responses?: Record<string, unknown>;
+};
 type OpenApi = {
-	paths?: Record<string, Record<string, unknown>>;
+	paths?: Record<string, Record<string, Operation>>;
 	"x-error-codes"?: Record<string, { httpStatus: number }>;
 	info?: { version?: string };
 };
@@ -50,8 +54,20 @@ function breakingChanges(published: OpenApi, proposed: OpenApi): string[] {
 		const pubMethods = Object.keys(pubPaths[path] ?? {});
 		const newMethods = Object.keys(newPaths[path] ?? {});
 		for (const method of pubMethods) {
-			if (!newMethods.includes(method))
+			if (!newMethods.includes(method)) {
 				breaking.push(`method removed: ${method.toUpperCase()} ${path}`);
+				continue;
+			}
+			const pubOperation = pubPaths[path]?.[method] as Operation | undefined;
+			const newOperation = newPaths[path]?.[method] as Operation | undefined;
+			const pubStatuses = Object.keys(pubOperation?.responses ?? {});
+			const newStatuses = Object.keys(newOperation?.responses ?? {});
+			for (const status of pubStatuses) {
+				if (!newStatuses.includes(status))
+					breaking.push(
+						`success status changed: ${method.toUpperCase()} ${path} ${status} → ${newStatuses.join(", ") || "none"}`,
+					);
+			}
 		}
 	}
 
@@ -148,6 +164,39 @@ test("a removed method is rejected as breaking", async () => {
 			change.includes(`method removed: ${method.toUpperCase()} ${path}`),
 		),
 		`expected the removed method to be reported, got: ${breaking.join("; ")}`,
+	);
+});
+
+test("a changed success status is rejected as breaking", async () => {
+	const published = await publishedOpenApi();
+	const proposed: OpenApi = structuredClone(published);
+	const proposedPaths = proposed.paths ?? {};
+	proposed.paths = proposedPaths;
+	const found = Object.entries(proposedPaths)
+		.map(([path, methods]) => ({
+			path,
+			methods,
+			method: Object.keys(methods).find(
+				(method) => Object.keys(methods[method]?.responses ?? {}).length > 0,
+			),
+		}))
+		.find((entry) => entry.method);
+	assert.ok(found?.method, "expected an operation with a success response");
+	const method = found.method as string;
+	const operation = found.methods[method] as Operation;
+	const responses = operation.responses ?? {};
+	operation.responses = responses;
+	const status = Object.keys(responses)[0] as string;
+	delete responses[status];
+	responses[status === "201" ? "200" : "201"] = { description: "Changed" };
+	const breaking = breakingChanges(published, proposed);
+	assert.ok(
+		breaking.some((change) =>
+			change.includes(
+				`success status changed: ${method.toUpperCase()} ${found.path} ${status}`,
+			),
+		),
+		`expected the success status change to be reported, got: ${breaking.join("; ")}`,
 	);
 });
 

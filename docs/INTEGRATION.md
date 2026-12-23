@@ -119,10 +119,11 @@ copy):
 
 - `contract/openapi.json` — OpenAPI 3.1 document: every endpoint group the
   route table answers, its scopes, request schemas (zod 4 `z.toJSONSchema`),
-  response field contracts, the full error-code catalog with statuses, the
+  response field contracts, the exact success status (`201` for create
+  operations, `200` otherwise), the full error-code catalog with statuses, the
   scope list, and an `x-known-gaps` section.
-- `contract/fixtures.json` — one fixture per endpoint: method, path, scopes,
-  response fields, idempotency metadata.
+- `contract/fixtures.json` — one fixture per endpoint: method, path, success
+  status, scopes, response fields, idempotency metadata.
 - `contract/CHECKSUMS` — sha256 per file plus the version tag.
 
 **Pinning (for Plannerie and any consumer):** vendor the three files with the

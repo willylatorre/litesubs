@@ -11,9 +11,15 @@ Litesubs produces a **version-tagged artifact**, not a package:
 
 - `contract/openapi.json` — the OpenAPI 3.1 document (endpoints, scopes, request
   schemas, response field contracts, the error-code catalog, known gaps).
-- `contract/fixtures.json` — one fixture per endpoint.
+- `contract/fixtures.json` — one fixture per endpoint, including its success
+  status.
 - `contract/CHECKSUMS` — sha256 per file, the version (`v1`), and what generated
   it.
+
+The success status is exact: create operations (`POST /plans`, `POST /customers`,
+`POST /checkouts`, `POST /webhooks`, `POST /repairs`, `POST /integrationkeys`)
+answer `201 Created`; every other operation answers `200 Success`. Both
+`openapi.json` and `fixtures.json` carry that status.
 
 Regenerate with `npx tsx scripts/emit-contract.mts`. Output is deterministic: an
 unchanged contract produces byte-identical files (`lib/contract.test.ts` pins
@@ -27,10 +33,17 @@ Stated in the artifact and enforced by `lib/contract-compat.test.ts`:
 - **Additive is minor.** Adding an endpoint, a method, a response field, or an
   error code is compatible. A consumer that ignores the new field keeps working.
 - **Breaking is major.** Removing or renaming a path or method, changing an
-  error code's HTTP status, or removing an error code is breaking. It requires a
-  `CONTRACT_VERSION` bump and a new artifact tag.
+  operation's success status or an error code's HTTP status, or removing an
+  error code is breaking. It requires a `CONTRACT_VERSION` bump and a new
+  artifact tag.
 - The comparison is **structural** (over `paths` and `x-error-codes`), not a byte
-  diff, so additive changes pass and removals/renames fail.
+  diff, so additive changes pass and removals/renames/status changes fail.
+
+> **F2 correction (T316):** the v1 artifact previously documented every
+> operation as `200 Success` even though create routes already returned `201`.
+> Correcting the artifact to match the existing runtime behavior does not change
+> the wire contract, so the version stays `v1`; consumers should re-vendor the
+> fresh artifact and re-check their adapter accepts `201` for creates.
 
 ## How a consumer pins it
 

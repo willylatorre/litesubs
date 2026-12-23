@@ -36,6 +36,19 @@ async function routeTableGroups(): Promise<Set<string>> {
 	return groups;
 }
 
+/** Success status per `METHOD group` switch arm, defaulting to 200. */
+async function routeSuccessStatuses(): Promise<Map<string, number>> {
+	const source = await readFile(ROUTE, "utf8");
+	const statuses = new Map<string, number>();
+	for (const chunk of source.split(/\n\s*case "/).slice(1)) {
+		const end = chunk.indexOf('"');
+		if (end < 0) continue;
+		const key = chunk.slice(0, end);
+		statuses.set(key, /status\s*=\s*201\b/.test(chunk) ? 201 : 200);
+	}
+	return statuses;
+}
+
 test("every route-table group is covered by the contract", async () => {
 	const groups = await routeTableGroups();
 	assert.ok(groups.size > 0, "route table not parsed");
@@ -47,6 +60,61 @@ test("every route-table group is covered by the contract", async () => {
 			covered.has(group),
 			`route group "${group}" exists but the contract does not describe it`,
 		);
+});
+
+test("every documented success status matches the route table", async () => {
+	const statuses = await routeSuccessStatuses();
+	for (const endpoint of ENDPOINTS) {
+		const parts = endpoint.path.split("/");
+		const key = `${endpoint.method} ${parts[1]}`;
+		// Three-segment POST paths are transitions handled before the switch and
+		// always answer 200; the switch arms carry the base/by-id statuses.
+		const expected = parts.length > 3 ? 200 : (statuses.get(key) ?? 200);
+		assert.equal(
+			endpoint.successStatus ?? 200,
+			expected,
+			`${endpoint.method} ${endpoint.path} declares ${endpoint.successStatus ?? 200}, route returns ${expected}`,
+		);
+	}
+});
+
+test("the artifact records each operation's success status and fixture status", async () => {
+	type Operation = { responses?: Record<string, unknown> };
+	const artifact = JSON.parse(
+		await readFile("contract/openapi.json", "utf8"),
+	) as { paths: Record<string, Record<string, Operation>> };
+	const fixtures = JSON.parse(
+		await readFile("contract/fixtures.json", "utf8"),
+	) as Record<string, { method: string; path: string; successStatus?: number }>;
+	for (const endpoint of ENDPOINTS) {
+		const openapiPath = `${API_BASE}${endpoint.path.replace(/:id/g, "{id}")}`;
+		const operation =
+			artifact.paths[openapiPath]?.[endpoint.method.toLowerCase()];
+		assert.ok(
+			operation,
+			`missing artifact operation for ${endpoint.method} ${endpoint.path}`,
+		);
+		const expected = endpoint.successStatus ?? 200;
+		assert.deepEqual(
+			Object.keys(operation.responses ?? {}),
+			[String(expected)],
+			`artifact response status for ${endpoint.method} ${endpoint.path}`,
+		);
+		const fixture = Object.values(fixtures).find(
+			(candidate) =>
+				candidate.method === endpoint.method &&
+				candidate.path === `${API_BASE}${endpoint.path}`,
+		);
+		assert.ok(
+			fixture,
+			`missing fixture for ${endpoint.method} ${endpoint.path}`,
+		);
+		assert.equal(
+			fixture.successStatus,
+			expected,
+			`fixture success status for ${endpoint.method} ${endpoint.path}`,
+		);
+	}
 });
 
 test("every documented error code exists in the service sources", async () => {

@@ -192,6 +192,8 @@ export type Endpoint = {
 	/** REST path relative to the API base; `:id` is a path parameter. */
 	path: string;
 	method: "GET" | "POST" | "PATCH" | "DELETE";
+	/** HTTP status on success; omitted means 200. */
+	successStatus?: 200 | 201;
 	/** Scopes the owning service enforces via requireScope. */
 	scopes: readonly string[];
 	summary: string;
@@ -243,6 +245,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/plans",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["plans:write"],
 		summary: "Create a plan (draft until published).",
 		input: createPlanSchema,
@@ -319,6 +322,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/customers",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["customers:write"],
 		summary:
 			"Provision an unclaimed customer account (idempotent per (creator, email)); optionally enroll on a plan immediately.",
@@ -339,6 +343,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/checkouts",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["customers:write"],
 		summary:
 			"Start headless checkout using a customer reference and an allowlisted return URL. When expectedPlanVersionId is supplied, pin a prepaid or monthly offer and apply a short checkout reservation window. Commercial terms always come from the stored plan.",
@@ -469,6 +474,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/webhooks",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["webhooks:manage"],
 		summary:
 			"Create a webhook endpoint. The signing secret is returned exactly once.",
@@ -565,6 +571,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/repairs",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["webhooks:manage"],
 		summary:
 			"T079 — run one repair operation. Dry run by default; a live run requires the explicit flag and a never-used operationId (unique per creator, so a replay is refused). Repairs compose the existing primitives only (closePayment, retryDelivery); paid_without_ledger and grant_without_source are report-only. Every operation, dry run included, appends an audit row. Machine keys refused.",
@@ -591,6 +598,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 	{
 		path: "/integrationkeys",
 		method: "POST",
+		successStatus: 201,
 		scopes: ["OAuth connection only"],
 		summary:
 			"Mint a consume-scoped key for the caller's own creator. Raw key returned once. Premium-gated.",

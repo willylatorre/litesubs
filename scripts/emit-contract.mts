@@ -54,9 +54,10 @@ function openapiDocument() {
 		// by a securitySchemes block, because the same path accepts all
 		// three and the scope check is per-operation in the services.
 		operation.security = [{ apiKey: [] }, { bearerAuth: [] }, { cookieAuth: [] }];
+		const successStatus = endpoint.successStatus ?? 200;
 		operation.responses = {
-			"200": {
-				description: "Success",
+			[String(successStatus)]: {
+				description: successStatus === 201 ? "Created" : "Success",
 				content: {
 					"application/json": {
 						schema: {
@@ -135,6 +136,7 @@ function fixtures(): Record<string, unknown> {
 		out[key] = {
 			method: endpoint.method,
 			path: `${API_BASE}${endpoint.path}`,
+			successStatus: endpoint.successStatus ?? 200,
 			scopes: endpoint.scopes,
 			responseFields: endpoint.response,
 			...(endpoint.idempotency ? { idempotency: endpoint.idempotency } : {}),

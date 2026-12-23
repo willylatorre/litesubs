@@ -55,6 +55,15 @@ All notable changes to this project will be documented in this file.
   mutation proofs (operationId uniqueness, machine-key refusal).
 
 ### Fixed
+- **Contract artifact records real create statuses (T316 / F2).** Follow-up from
+  the T281/T080 review: `scripts/emit-contract.mts` hardcoded `200 Success` for
+  every operation while the route table returns `201` for `POST /plans`,
+  `POST /customers`, `POST /checkouts`, `POST /webhooks`, `POST /repairs`, and
+  `POST /integrationkeys`. Each endpoint now declares its success status;
+  `contract/openapi.json` and `contract/fixtures.json` carry the exact status,
+  and the compatibility gate treats a changed success status as breaking.
+  Runtime behavior is unchanged; the artifact was regenerated and checksums
+  updated.
 - **Recurring-grant lifecycle proved through the signed webhook boundary (T074).**
   The renewal lifecycle already shipped (S07/S08/S09); what was missing was proof
   at the boundary a real Stripe event crosses. `handleInvoicePaid`,

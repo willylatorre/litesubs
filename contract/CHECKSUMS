@@ -1,7 +1,7 @@
 {
   "files": {
-    "fixtures.json": "6e679d971b7c66faa9e25000e3e739cbebc5000e18f0cdd3152c2f00db94074c",
-    "openapi.json": "2635e2b7ec034d43644418cfbf1aec49ee608d945d48121eb7bd307647280cd1"
+    "fixtures.json": "bf4a538dde2463ec664946b633588a4b8b8847436f72ed4fe8d83f84346b564c",
+    "openapi.json": "99d48344cd9dea0d8e75c3200771d078de14f3d4387ad165b4905dd2b6306615"
   },
   "generatedFrom": "lib/contract.ts (schemas imported from the services)",
   "version": "v1"

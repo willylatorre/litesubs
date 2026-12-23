@@ -67,7 +67,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -90,7 +90,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
@@ -464,7 +464,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -491,7 +491,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
@@ -803,7 +803,7 @@
       "post": {
         "operationId": "post_integrationkeys",
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -826,7 +826,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
@@ -1142,7 +1142,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,7 +1181,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
@@ -1505,7 +1505,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1540,7 +1540,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
@@ -1670,7 +1670,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1689,7 +1689,7 @@
                 }
               }
             },
-            "description": "Success"
+            "description": "Created"
           }
         },
         "security": [
