@@ -178,7 +178,12 @@ export async function connectPlatformCreator(
 	// (D077 — Plannerie Premium confers liteSubs Premium). The row is the same
 	// one `/api/platform/sponsorship` writes, so both entry points agree on the
 	// entitlement instead of drifting. `setSponsorship` is idempotent.
-	await setSponsorship({ creatorId: target.id, source: "plannerie", active: true });
+	await setSponsorship({
+		creatorId: target.id,
+		source: "plannerie",
+		active: true,
+		revision: Date.now(),
+	});
 	const entitlement = await getEntitlement(target.id);
 	if (!entitlement.canUseDeveloperFeatures) {
 		throw new ServiceError(

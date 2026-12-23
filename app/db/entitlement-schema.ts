@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+	bigint,
 	boolean,
 	index,
 	integer,
@@ -133,6 +134,13 @@ export const creatorSponsorship = pgTable(
 		source: text("source").notNull(),
 		/** A revoke keeps the row as history; only `active` grants Premium. */
 		active: boolean("active").default(true).notNull(),
+		/**
+		 * T077 — monotonic entitlement revision supplied by the platform.
+		 * Lower revisions are stale and refused; equal + identical is idempotent.
+		 */
+		revision: bigint("revision", { mode: "number" }).default(0).notNull(),
+		/** Optional paid-period boundary; an active row past this instant grants nothing. */
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.defaultNow()
 			.$onUpdate(() => new Date())

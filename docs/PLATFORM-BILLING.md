@@ -467,3 +467,21 @@ verified as *missing* on 2026-11-22 unless noted.
    `creatorsWithUnresolvedPaidThrough()` (in `lib/services/platform-billing.ts`)
    to find them, or simply let the next renewal fix each one. There were no real
    paying creators at the time of this change, so the window is empty today.
+
+## Platform sponsorship contract (T077)
+
+A platform that includes liteSubs Premium in its own paid plan calls
+`POST /api/platform/sponsorship` with the shared platform secret:
+
+`{ email | creatorId, source, active, revision, expiresAt? }`
+
+- `revision` is a monotonic integer per platform/creator: a lower revision than
+  the stored row is refused `409 STALE_SPONSORSHIP`, and equal revision + payload
+  is idempotent, so an out-of-order retry cannot re-grant after a revoke.
+- `expiresAt` is the paid-period boundary. An active row whose `expiresAt` has
+  passed grants nothing even if the revoke message never arrives; `null` means no
+  boundary (e.g. a lazily-renewed complimentary grant).
+- Entitlement remains the OR of the creator's own paid Premium subscription and
+  an active, unexpired sponsorship. There is no commission or separate software
+  fee on creator sales at either tier; Stripe processing fees stay on the
+  creator's connected account.
