@@ -48,14 +48,13 @@ before the debit, the grant, or the provider call.
 ## The numbers, and where they come from
 
 `LEGITIMATE_BURST` is **30**, the largest batch this repository describes:
-`docs/INTEGRATION.md` talks about provisioning "a whole class", and the sample
-plan sells "10 tutoring credits, used one session at a time"
-(`lib/sample-data.ts`). One call per student per event is a healthy integration's
-shape.
+`docs/INTEGRATION.md` talks about provisioning a whole group, and the sample
+plan sells 10 credits used one at a time (`lib/sample-data.ts`). One call per
+customer per event is a healthy integration's shape.
 
 | Class | Units | Attempts | Derivation |
 | --- | --- | --- | --- |
-| `credit_spend` | 120 | 120 | 4 × a class: booking, reschedule, completion, cancellation in one hour |
+| `credit_spend` | 120 | 120 | 4 × a group: several credit operations per customer in one hour |
 | `credit_grant` | 120 | 120 | same shape |
 | `outbound_delivery` | 120 | 120 | same shape |
 | `checkout` | 120 | 60 | 2 × a class; a class buys once and headroom covers abandoned retries |

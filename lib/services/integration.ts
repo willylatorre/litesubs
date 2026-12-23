@@ -79,10 +79,10 @@ export function isIntegrationKey(metadata: unknown): boolean {
 /**
  * What an integration key may do, as the stored permission map.
  *
- * Consumption plus management: the booking loop needs `credits:consume`, and the
- * dashboard needs to create a learner and read plans. Excluding `webhooks:manage`
- * on purpose — a delegated key must not be able to configure where a creator's
- * data is sent.
+ * Consumption plus management: the usage loop needs `credits:consume`, and the
+ * dashboard needs to create a customer and read plans. Excluding
+ * `webhooks:manage` on purpose — a delegated key must not be able to configure
+ * where a creator's data is sent.
  */
 export const INTEGRATION_SCOPES: Readonly<Record<string, string[]>> = {
 	credits: ["consume"],

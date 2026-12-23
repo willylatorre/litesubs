@@ -309,7 +309,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		response: {
 			customer: "CustomerSummary — id, name, email",
 			externalId:
-				"string — stable opaque per-(creator, learner) customer reference (cus_ext_…)",
+				"string — stable opaque per-(creator, customer) reference (cus_ext_…)",
 			asOf: "string — ISO instant the balance was computed",
 			money:
 				"Record<currency, amount> — confirmed money this customer paid this creator",
@@ -341,7 +341,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		method: "POST",
 		scopes: ["customers:write"],
 		summary:
-			"Start headless checkout using a customer reference and an allowlisted return URL. When expectedPlanVersionId is supplied, pin a prepaid or monthly offer and apply a short lesson reservation window. Commercial terms always come from the stored plan.",
+			"Start headless checkout using a customer reference and an allowlisted return URL. When expectedPlanVersionId is supplied, pin a prepaid or monthly offer and apply a short checkout reservation window. Commercial terms always come from the stored plan.",
 		input: z.object({
 			planId: z.string().min(1),
 			customerId: z.string().min(1).optional(),
@@ -420,7 +420,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
 		method: "POST",
 		scopes: ["credits:consume"],
 		summary:
-			"Debit a customer's balance for one lesson. Requires an idempotency key; replays return the original receipt.",
+			"Debit a customer's balance for one usage. Requires an idempotency key; replays return the original receipt.",
 		input: creditInput,
 		response: {
 			transactionId: "string",
@@ -640,7 +640,7 @@ export const KNOWN_GAPS = [
 	{
 		id: "business-projection",
 		statement:
-			"The read projection (T078) exposes externalId — a stable per-(creator, learner) reference distinct from the learner's account id — and asOf on balance reads. asOf is the read instant, because the balance is derived at read; there is no balance cache, so asOf does not imply one. Booking status is not part of the projection: booking lives in Plannerie (REFOCUS), and liteSubs has no booking surface to project.",
+			"The read projection (T078) exposes externalId — a stable per-(creator, customer) reference distinct from the customer's account id — and asOf on balance reads. asOf is the read instant, because the balance is derived at read; there is no balance cache, so asOf does not imply one. The projection covers commerce and credits only; external workflow state is not projected.",
 	},
 ] as const;
 

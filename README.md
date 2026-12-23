@@ -3,8 +3,8 @@
 A platform for creators to sell credit plans. A plan is either a one-time pack
 or a monthly allowance. Creators prepare a plan as a draft, publish immutable
 terms on their own Stripe account, and customers spend credits over time —
-through the API, or from an AI assistant over MCP. Scheduling lives in Plannerie;
-liteSubs owns the price, the credit grant, and the ledger.
+through the API, or from an AI assistant over MCP. liteSubs owns the price, the
+credit grant, and the ledger.
 
 # Getting Started
 
@@ -147,8 +147,8 @@ route in a config file. Use `next/link` for navigation.
   existing customer bought.
 - **Credits move through one service.** `lib/services/credits.ts` locks the
   enrollment, prevents overdrafts, and writes the balance and ledger atomically.
-  Bookings, refunds, comps, and the API all go through it, so expiry and
-  idempotency are not reimplemented per feature.
+  Refunds, comps, and the API all go through it, so expiry and idempotency are
+  not reimplemented per feature.
 - **Money is integer minor units** with an explicit currency. Periods are UTC
   instants plus an explicit IANA timezone.
 - **Payments are direct charges** on each creator's own connected Stripe account

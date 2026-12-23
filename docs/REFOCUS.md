@@ -1,53 +1,12 @@
-# Refocus: subscriptions and credits only
+# Scope: subscriptions and credits only
 
-Status: **R1–R3 implemented; R4 implemented as `@better-auth/stripe`.** The
-remaining work is operator configuration in Stripe, plus I3 in Plannerie
-(`docs/INTEGRATION.md`). Nothing in this document is unbuilt.
+Status: **implemented**; Premium billing uses `@better-auth/stripe`.
 
-Two changes, decided together because they both remove surface area:
-
-1. **Bookings move to Plannerie.** Scheduling was the biggest non-subscription
-   feature in liteSubs and it belongs with the teacher's lesson workspace.
-   liteSubs stops owning availability, slots, and calendar sync, and keeps only
-   what it is good at: a price, a credit grant, and a ledger.
-2. **The 1% commission is replaced by a flat $5/month premium tier.** A free
-   creator can publish two one-time packs. Premium removes that cap and unlocks
-   the recurring and machine-facing features.
-
-## Why bookings leave
-
-The native scheduler is ~6,000 lines across five tables, a slot engine, a
-Google Calendar client, and a booking dashboard. It shares almost nothing with
-the money path except a call to `adjustCredits`. Keeping it in liteSubs means
-maintaining a calendar product inside a billing product, and it pulls the
-roadmap toward scheduling instead of subscriptions.
-
-The moved feature is not a thin adapter: there is no public booking API to
-re-point. Plannerie builds its own schedule model, and the only surviving
-contract is the one that matters financially — **a booking debits credits
-through the liteSubs API**, never through a second ledger.
-
-## Booking ↔ credit boundary
-
-| Concern | Owner |
-| --- | --- |
-| Weekly availability, exceptions, slot generation, double-booking | Plannerie |
-| Google Calendar busy/free and event sync | Plannerie |
-| Booking lifecycle and notifications | Plannerie |
-| Price, packs, published terms | liteSubs |
-| Credit grants, debits, refunds, expiry | liteSubs |
-| "This booking spent N credits" | liteSubs ledger row, referenced by Plannerie |
-
-Plannerie calls `POST /api/v1/credits/consume` with a stable
-`idempotency_key` derived from its booking id, and a compensating grant for a
-cancellation. It stores the returned transaction id as its own reference. It
-never holds a balance of its own.
-
-## Data
-
-Greenfield: there is no production schedule or booking to preserve. The tables
-are dropped, not migrated. Shared `/book/<creator>/<slug>` links redirect to
-Plannerie so an already-sent link does not 404.
+liteSubs is a focused commerce and credit platform. A creator prepares a plan —
+a one-time pack or a monthly allowance — publishes immutable terms on their own
+Stripe account, and customers spend credits through the dashboard, API, or MCP.
+liteSubs owns the price, the credit grant, and the ledger; the lifecycle that
+consumes credits belongs to the platform or application using them.
 
 ## Pricing model
 
@@ -60,15 +19,13 @@ Plannerie so an already-sent link does not 404.
 | Stripe Connect onboarding | Yes | Yes |
 
 Rates: no application fee on either tier. The creator keeps the whole sale
-minus Stripe's own processing fee, on their own connected account. This is a
-deliberate revenue-model change: the platform is paid for by a subscription,
-not by a cut of each sale.
+minus Stripe's own processing fee, on their own connected account. The platform
+is paid for by a subscription, not by a cut of each sale.
 
 MCP is on both tiers on purpose. It is a transport over the same services the
 dashboard calls, so every capability behind it is gated exactly once, by the
 tier. Gating the transport instead would sell *access to an interface* rather
-than access to a feature, and a free creator could already do the same things in
-the browser. What Premium adds is the machine-facing capability itself:
+than access to a feature. What Premium adds is the machine-facing capability:
 `credits:consume` requires an API key, and webhooks are a paid feature.
 
 Constraints that keep this honest:
@@ -96,11 +53,11 @@ Constraints that keep this honest:
 ## Related
 
 - `docs/PLATFORM-BILLING.md` — the creator's own $5/mo tier.
-- `docs/INTEGRATION.md` — how any platform (Plannerie first) drives liteSubs:
-  the enable flow, credential split, and customer provisioning.
+- `docs/INTEGRATION.md` — how any platform drives liteSubs: the enable flow,
+  credential split, and customer provisioning.
 
 ## Non-goals
 
 - Per-seat pricing, trials, proration policy, annual terms.
-- Migrating booking history (there is none).
 - A second money ledger anywhere.
+- A native scheduling or calendar product.

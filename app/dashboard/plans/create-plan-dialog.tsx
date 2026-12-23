@@ -181,7 +181,7 @@ export function CreatePlanDialog() {
 							<div className="flex items-baseline justify-between gap-3">
 								<Label htmlFor="credits">Credits</Label>
 								<span className="text-muted-foreground text-xs">
-									Lessons, products, items, etc.
+									Plans, products, items, etc.
 								</span>
 							</div>
 							<Input
@@ -202,7 +202,7 @@ export function CreatePlanDialog() {
 											priceValue / creditsValue,
 											currency,
 										)} per credit.`
-									: "One credit per lesson, product, or item."}
+									: "One credit per use, product, or item."}
 							</p>
 						</div>
 					</div>

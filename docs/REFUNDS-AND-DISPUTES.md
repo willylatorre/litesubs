@@ -72,7 +72,7 @@ dispute restricts nothing. The `credit_grants` ledger is the source of truth
 (T066); these services only ever move `remaining` on grants belonging to the
 refunded/disputed purchase, inside a locked transaction.
 
-## Teacher-visible resolution and audit
+## Creator-visible resolution and audit
 
 - The `disputes` row (account, receipt, amount, currency, reason, status,
   timestamps) is the audit record; `refunds` rows carry `revokedCredits`.
@@ -80,7 +80,7 @@ refunded/disputed purchase, inside a locked transaction.
   credits" creator action would land; it is deliberately wired to nothing
   automatic.
 - A resolution dashboard is a separate surface with its own handoff; this service
-  makes the state visible in the data and here, which is what "teacher-visible
+  makes the state visible in the data and here, which is what "creator-visible
   resolution and audit" minimally requires without inventing an admin screen.
 
 ## Where this is enforced

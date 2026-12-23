@@ -367,15 +367,15 @@ test("a teacher can provision a customer who never signs in, then debit them", {
 		"manual_adjustment",
 	);
 
-	// The debit a booking would make, against the unclaimed customer.
+	// A usage debit against the unclaimed customer.
 	await changeCredits(
 		machine(creatorId),
 		{
 			customer: email,
 			plan: plan.id,
 			amount: 1,
-			reason: "Lesson booked",
-			idempotency_key: `booking:${crypto.randomUUID()}`,
+			reason: "Usage recorded",
+			idempotency_key: `usage:${crypto.randomUUID()}`,
 		},
 		"usage",
 	);

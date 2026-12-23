@@ -8,14 +8,13 @@ import { setSponsorship } from "./sponsorship";
 import { ServiceError } from "./principal";
 
 /**
- * T296 — the platform channel: Plannerie connects a teacher to liteSubs with
+ * T296 — the platform channel: a platform connects a creator to liteSubs with
  * **one click and no API key, no second account, no dashboard visit**.
  *
- * Plannerie owns liteSubs, so a teacher enabling "Payments & bookings" there
- * is not just another liteSubs customer: the whole liteSubs account, Premium
- * entitlement and credential are provisioned for them behind the scenes.
- * What the teacher sees is Plannerie's own UI — create a plan, publish it,
- * take bookings — and liteSubs is the engine, not a product they must learn.
+ * A platform that owns liteSubs can enable commerce for a creator: the whole
+ * liteSubs account, Premium entitlement and credential are provisioned behind
+ * the scenes. What the creator sees is the platform's own UI — create a plan,
+ * publish it, sell — and liteSubs is the engine, not a product they must learn.
  *
  * ## What this endpoint is trusted to do
  *
@@ -23,11 +22,11 @@ import { ServiceError } from "./principal";
  * that guards `/api/platform/sponsorship` (`PLATFORM_SPONSORSHIP_SECRET`,
  * Bearer, constant-time compared in the route). It may:
  *
- *   - create or reuse the liteSubs account for the teacher's email;
+ *   - create or reuse the liteSubs account for the creator's email;
  *   - mint a **scoped** API key (plans, customers, billing, credits:consume)
- *     that Plannerie stores encrypted on the teacher's behalf;
+ *     that the platform stores encrypted on the creator's behalf;
  *   - optionally mint a short-lived **browser session** for a transparent
- *     handoff (used by Plannerie's Stripe Connect return, see below).
+ *     handoff (used by a platform's Stripe Connect return, see below).
  *
  * A request without the secret cannot name a creator at all, so there is no
  * per-field impersonation surface to police.
@@ -35,32 +34,32 @@ import { ServiceError } from "./principal";
  * ## The one thing that is deliberately NOT automatic
  *
  * Stripe Connect onboarding — KYC, bank details, payouts — stays with the
- * teacher, on Stripe's hosted flow. That is a legal requirement, not a UX
+ * creator, on Stripe's hosted flow. That is a legal requirement, not a UX
  * choice. The flow is therefore:
  *
- *   1. Teacher clicks "Enable" in Plannerie → this endpoint creates everything.
- *      Plans can be created immediately.
+ *   1. The creator clicks "Enable" in the platform → this endpoint creates
+ *      everything. Plans can be created immediately.
  *   2. Publishing a paid plan requires a payment-ready account
- *      (`PAYMENTS_NOT_READY` from `provisionOffer`), so Plannerie offers
+ *      (`PAYMENTS_NOT_READY` from `provisionOffer`), so the platform offers
  *      "Finish money setup", which calls the platform onboarding endpoint
- *      (`startNewAccountOnboarding`) and sends the teacher to Stripe.
+ *      (`startNewAccountOnboarding`) and sends the creator to Stripe.
  *   3. Stripe returns them to liteSubs' `/dashboard/payments` with the session
  *      cookie from this handoff; the readiness webhook then unblocks
- *      publishing, and the teacher goes back to Plannerie.
+ *      publishing, and the creator goes back to the platform.
  *
  * ## Provisioning is deliberate, not an account merge
  *
  * An unknown email creates a `user` row **without a password**, in the same
- * shape `provisionCustomer` uses for unclaimed learners: the account exists so
- * plans and customers can attach to it, and the teacher sets a credential
+ * shape `provisionCustomer` uses for unclaimed customers: the account exists so
+ * plans and customers can attach to it, and the creator sets a credential
  * later only if they ever want the liteSubs dashboard on its own.
  * `emailVerified` is set because the platform verified this address as the
- * teacher's before calling — leaving it false would contradict the session we
+ * creator's before calling — leaving it false would contradict the session we
  * are about to hand out.
  *
  * An existing liteSubs account under the same email is **reused**, not merged
  * or overwritten: no password, name or username is touched. Same-email is the
- * documented identity rule of the sponsorship contract (D077), so a teacher
+ * documented identity rule of the sponsorship contract (D077), so a creator
  * who already signed up gets connected to their own data.
  *
  * ## Key rotation, not key accumulation
@@ -68,13 +67,13 @@ import { ServiceError } from "./principal";
  * Minting is idempotent **in intent, not in secret value**: the raw key exists
  * only in this response, so a repeat call cannot return the same one. Any
  * previous platform-minted key is disabled before the replacement is issued,
- * and Plannerie stores the new key atomically inside the same connect action.
- * Keys the teacher created themselves are never touched.
+ * and the platform stores the new key atomically inside the same connect action.
+ * Keys the creator created themselves are never touched.
  */
 
 export const PLATFORM_KEY_NAME = "Plannerie connection";
 
-/** Scopes Plannerie needs: plan management, learners, and spending credits. */
+/** Scopes a platform needs: plan management, customers, and spending credits. */
 export const PLATFORM_KEY_PERMISSIONS: Readonly<Record<string, string[]>> = {
 	plans: ["read", "write"],
 	customers: ["read", "write"],
@@ -157,7 +156,7 @@ export async function connectPlatformCreator(
 				email,
 				name: displayName,
 				// Verified by the platform, which owns the address. No password row
-				// is created: the teacher claims a direct login later if they want one.
+				// is created: the creator claims a direct login later if they want one.
 				emailVerified: true,
 			})
 			.onConflictDoNothing({ target: user.email })
@@ -174,8 +173,8 @@ export async function connectPlatformCreator(
 	});
 
 	// Grant the sponsored Premium in the same action, so one click really is the
-	// whole setup: the platform has already decided this teacher is entitled
-	// (D077 — Plannerie Premium confers liteSubs Premium). The row is the same
+	// whole setup: the platform has already decided this creator is entitled
+	// (D077 — platform Premium confers liteSubs Premium). The row is the same
 	// one `/api/platform/sponsorship` writes, so both entry points agree on the
 	// entitlement instead of drifting. `setSponsorship` is idempotent.
 	await setSponsorship({ creatorId: target.id, source: "plannerie", active: true });

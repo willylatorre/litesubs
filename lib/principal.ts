@@ -16,8 +16,8 @@ import {
  * stored on the key itself — not a fixed set. Two reasons:
  *
  * - An integration key needs to do what a connection does (manage plans and
- *   customers); a booking key needs `credits:consume`. Forcing one shape would
- *   mean one of them is written as an OAuth app for no reason.
+ *   customers); a consumption key needs `credits:consume`. Forcing one shape
+ *   would mean one of them is written as an OAuth app for no reason.
  * - The scope model already exists in `requireScope`; the key's permissions are
  *   just another source of them, so no new authorization concept is invented.
  *

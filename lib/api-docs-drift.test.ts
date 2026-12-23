@@ -95,9 +95,7 @@ test("every MCP tool is named in the agent-facing docs", async () => {
 
 /**
  * A doc that names a source file which no longer exists is worse than saying
- * nothing: the reader trusts a path that cannot be opened. This happened when the
- * Cal.com integration was deleted but `docs/MCP.md` still pointed at
- * `lib/cal-webhook.ts` and `lib/services/cal-bookings.ts`.
+ * nothing: the reader trusts a path that cannot be opened.
  *
  * Deliberately limited to source paths. URL routes are not checked by walking the
  * filesystem: docs legitimately name removed endpoints ("the former

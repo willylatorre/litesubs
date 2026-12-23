@@ -132,7 +132,7 @@ async function handle(
 					break;
 				case "POST customers":
 					if (id) break;
-					// Teacher-initiated provisioning: unlike `enrollments`, this
+					// Creator-initiated provisioning: unlike `enrollments`, this
 					// creates an unclaimed account rather than only an invite.
 					result = await provisionCustomer(principal, await req.json());
 					status = 201;

@@ -202,7 +202,7 @@ the other half of "the learner has to buy": a platform can start the purchase.
 
 `POST /api/v1/checkouts` (scope `customers:write`) starts a prepaid-pack
 checkout with a machine credential — no browser session, no dashboard.
-For lesson reservations, pass `expectedPlanVersionId` from `publishedTerms.id`
+For pinned checkout holds, pass `expectedPlanVersionId` from `publishedTerms.id`
 and an allowlisted `returnUrl`. This pins the offer, also supports published
 monthly plans, and gives the buyer a 35-minute Stripe Checkout window.
 Monthly checkout refuses a second enrollment when a subscription is already
@@ -278,19 +278,18 @@ guarantee, proved by `lib/business-projection.integration.test.ts`:
 - **Consumed credits remain LS truth.** The read balance reflects the grants
   (the source of truth, T066), not a stale enrollment cache.
 
-**Booking status is not part of the projection.** Booking lives in Plannerie
-(REFOCUS); liteSubs has no booking surface to project, and inventing one would
-rebuild the deleted feature.
+The projection covers commerce and credits only; external workflow state is not
+projected.
 
-## Where bookings hook in
+## Usage hooks
 
-Plannerie owns scheduling (T200). The join is one call each way:
+A platform that charges per use calls the credit API in two directions:
 
-- on confirm: `POST /api/v1/credits/consume` with `idempotency_key: booking:<id>`;
-- on policy-allowed cancel: a compensating grant keyed `cancel:<id>`.
+- on usage: `POST /api/v1/credits/consume` with `idempotency_key: usage:<id>`;
+- on refund or compensation: a compensating grant keyed `refund:<id>`.
 
-liteSubs knows nothing about bookings. It knows "spend N" and "give back N".
-A platform with no bookings uses the same two calls for anything else.
+liteSubs knows "spend N" and "give back N"; the consuming lifecycle belongs to
+the caller.
 
 ## Reconciliation and repair (T079/LS015)
 

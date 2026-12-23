@@ -19,16 +19,16 @@ renames `products`/`lite_subscriptions` to `plans`/`enrollments`, moves
 commercial terms into `plan_versions`, and removes the platform
 `user.stripe_customer_id`. `drizzle/0002_connected_accounts.sql` replaces the
 Express/account-type model with `connected_accounts` and drops the platform
-payout tables. `0003`–`0023` then add, in order: Connect OAuth for existing
+payout tables. `0003`–`0030` then add, in order: Connect OAuth for existing
 accounts, immutable published plan versions, creator-owned direct-charge
 purchases, credit grants, subscriptions and renewals, period-end cancellation,
-expiring invites, refunds, subscription-aware disconnection, native bookings,
-outgoing webhooks, split Google calendar roles, removal of the Cal.com tables,
-Better Auth usernames, removal of the booking tables (scheduling moved to
-Plannerie), removal of the commission, creator tiers, platform billing on
-`@better-auth/stripe`, the `paid_through_at` boundary that entitlement trusts,
-and the `paid_through_checked_at` stamp that stops an unpaid creator being
-re-queried on every dashboard load.
+expiring invites, refunds, subscription-aware disconnection, outgoing webhooks,
+Better Auth usernames, removal of the commission, creator tiers, platform
+billing on `@better-auth/stripe`, ledger integrity, rate limits, creator blocks,
+webhook secret rotation, disputes, repair operations, and platform sponsorship,
+together with the `paid_through_at` boundary that entitlement trusts and the
+`paid_through_checked_at` stamp that stops an unpaid creator being re-queried on
+every dashboard load.
 
 **An existing database upgrades in place.** `npm run db:migrate` applies every
 unrecorded migration and preserves accounts, enrollments, and ledger rows. Every
@@ -88,11 +88,6 @@ GOOGLE_CLIENT_SECRET=<oauth client secret>
 # so checkout is simply not offered and the rest of the app runs on the free tier.
 STRIPE_PREMIUM_PRICE_ID=<price id for $5/month>
 STRIPE_WEBHOOK_BILLING=<signing secret for the platform endpoint>
-
-# Where /book/<creator>/<slug> forwards. Scheduling moved to Plannerie, so those
-# already-shared links redirect there. Unset, the route renders an explanation
-# instead of a 404 and nothing else changes.
-PLANNERIE_URL=<https origin of the scheduling product>
 ```
 
 **The Stripe webhook endpoint must be a Connect endpoint** (`connect: true`).
@@ -371,7 +366,7 @@ and a `published` version is immutable so existing customers keep the price and
 credits they bought. An **enrollment** is the unique customer/plan row in
 `enrollments` holding the credit balance projection. A monthly plan also has a
 separate Stripe subscription record; the enrollment is still the customer's
-credit balance, not the billing identity. Booking is the reverse of that
+credit balance, not the billing identity.
 
 Customer read APIs return usable grant balances alongside subscription status
 and paid-through dates; an overdue status never extends the last paid period.
@@ -426,11 +421,10 @@ is collected on the platform account and therefore carries no `event.account`.
 System paths (Stripe fulfillment and comp enrollment/claim) retain their own
 transactional ledger writes.
 
-**Scheduling is not a liteSubs feature.** liteSubs exposes the credit-consuming
-API; an external scheduler (Plannerie) calls `POST /api/v1/credits/consume` with
-a stable `idempotency_key` derived from its own booking id and stores the
-returned transaction id as its reference. It never keeps a local balance. See
-`docs/REFOCUS.md`.
+**liteSubs exposes credit operations only.** An external platform calls
+`POST /api/v1/credits/consume` with a stable `idempotency_key` derived from its
+own operation id and stores the returned transaction id as its reference. It
+never keeps a local balance. See `docs/REFOCUS.md`.
 
 ## Connected accounts and readiness
 
@@ -511,7 +505,7 @@ Example machine request (substitute your IDs and keep the event key stable):
 ```sh
 curl https://litesubs.com/api/v1/credits/consume \
   -H 'x-api-key: <key>' -H 'Content-Type: application/json' \
-  -d '{"customer":"student@example.com","plan":"Algebra","amount":1,"reason":"Lesson completed","idempotency_key":"delivery_8812"}'
+  -d '{"customer":"customer@example.com","plan":"Algebra","amount":1,"reason":"Service completed","idempotency_key":"delivery_8812"}'
 ```
 
 ## Validation

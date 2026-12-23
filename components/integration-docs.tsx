@@ -337,7 +337,7 @@ curl -X POST '${base}/api/v1/plans/<plan id>/unpublish' \\
 						code={`curl -X POST '${base}/api/v1/credits/consume' \\
   -H 'x-api-key: <your token>' \\
   -H 'Content-Type: application/json' \\
-  -d '{"customer":"ana@example.com","plan":"Algebra","amount":1,"reason":"Lesson completed","idempotency_key":"delivery_8812"}'`}
+  -d '{"customer":"ana@example.com","plan":"Algebra","amount":1,"reason":"Service completed","idempotency_key":"delivery_8812"}'`}
 					/>
 					<p>
 						A stable <code>idempotency_key</code> is required for consumption.
@@ -396,7 +396,7 @@ curl -X POST '${base}/api/v1/plans/<plan id>/unpublish' \\
 						<code>expires_at</code> when no period is paid yet.
 					</p>
 					<p>
-						If the student has no account, the result is <code>invited</code>{" "}
+						If the customer has no account, the result is <code>invited</code>{" "}
 						with an expiring claim link. Complimentary credits are granted once
 						on claim. <strong>No email is sent.</strong> Forward the returned
 						invitation or payment link yourself.

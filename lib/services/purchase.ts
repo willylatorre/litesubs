@@ -241,7 +241,7 @@ async function runPurchase(
 	if (urls.expectedPlanVersionId && terms.id !== urls.expectedPlanVersionId)
 		throw new ServiceError(
 			"INVALID_INPUT",
-			"The published offer changed; choose the lesson again",
+			"The published offer changed; choose the offer again",
 			409,
 		);
 	if (terms.billingMode !== "one_time")
@@ -396,16 +396,16 @@ async function runPurchase(
 /**
  * T073 — headless checkout for a platform credential.
  *
- * A platform (Plannerie) starts a prepaid-pack checkout through the API with a
- * machine credential, with no browser session involved. It differs from the
- * dashboard path in exactly two ways, and **reuses every guard of
- * `startPurchase`** rather than restating them:
+ * A platform starts a prepaid-pack checkout through the API with a machine
+ * credential, with no browser session involved. It differs from the dashboard
+ * path in exactly two ways, and **reuses every guard of `startPurchase`** rather
+ * than restating them:
  *
  * 1. **The buyer is a customer reference, not a session user.** `customerId`
  *    names an existing liteSubs account linked to this creator; `customerEmail`
  *    provisions or links one per the existing `provisionCustomer` rules (an
  *    unclaimed account is a valid buyer — the ledger is keyed by enrollment,
- *    not by the learner being signed in). At most one may be given.
+ *    not by the customer being signed in). At most one may be given.
  * 2. **The return URL is caller-supplied but allowlisted.** Arbitrary return
  *    URLs on a money path are an open-redirect/phishing surface, so a return
  *    URL must be same-origin with the app or on an explicitly configured
@@ -564,17 +564,17 @@ export async function startSubscription(
 	principal: Principal,
 	input: PurchaseInput,
 	adapter: SubscriptionStripeAdapter = defaultSubscriptionAdapter,
-	booking?: { returnUrl: string; expectedPlanVersionId: string },
+	headless?: { returnUrl: string; expectedPlanVersionId: string },
 ): Promise<PurchaseResult> {
 	requireScope(principal, "customers:write");
 	const { plan, terms } = await resolvePublishedPlan(
 		principal.creatorId,
 		input.planId,
 	);
-	if (booking && terms.id !== booking.expectedPlanVersionId)
+	if (headless && terms.id !== headless.expectedPlanVersionId)
 		throw new ServiceError(
 			"INVALID_INPUT",
-			"The published offer changed; choose the lesson again",
+			"The published offer changed; choose the offer again",
 			409,
 		);
 	if (terms.billingMode !== "recurring" || terms.interval !== "month")
@@ -681,7 +681,7 @@ export async function startSubscription(
 		}
 		if (existing) {
 			if (
-				booking ||
+				headless ||
 				existing.status !== "pending" ||
 				existing.stripeSubscriptionId
 			)
@@ -734,11 +734,11 @@ export async function startSubscription(
 			stripeCustomerId: customer.stripeCustomerId,
 			customerEmail: user.email,
 			successUrl:
-				booking?.returnUrl ??
+				headless?.returnUrl ??
 				appUrl(`/dashboard?subscriptionSuccess=true&planId=${plan.id}`),
 			cancelUrl:
-				booking?.returnUrl ?? appUrl("/dashboard?subscriptionCanceled=true"),
-			expiresAt: booking ? Math.floor(Date.now() / 1000) + 35 * 60 : undefined,
+				headless?.returnUrl ?? appUrl("/dashboard?subscriptionCanceled=true"),
+			expiresAt: headless ? Math.floor(Date.now() / 1000) + 35 * 60 : undefined,
 			metadata: {
 				subscriptionId: state.id,
 				creatorId: principal.creatorId,

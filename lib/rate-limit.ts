@@ -47,15 +47,15 @@
  * ## The ceilings
  *
  * `LEGITIMATE_BURST` is **30**, which is the largest batch this repository's own
- * documents describe: `docs/INTEGRATION.md` talks about provisioning "a whole
- * class", and the sample plan sells "10 tutoring credits, used one session at a
- * time" (`lib/sample-data.ts`), so one call per student per event is the shape a
+ * documents describe: `docs/INTEGRATION.md` talks about provisioning a whole
+ * group, and the sample plan sells 10 credits used one at a time
+ * (`lib/sample-data.ts`), so one call per customer per event is the shape a
  * healthy integration produces.
  *
- * - `credit_spend`, `credit_grant`, `outbound_delivery`: 4 × a class = **120**
- *   requests, because one student can legitimately cause a booking, a
- *   reschedule, a completion and a cancellation inside an hour.
- * - `checkout`: 2 × a class = **60**, because a class buys once and the headroom
+ * - `credit_spend`, `credit_grant`, `outbound_delivery`: 4 × a group = **120**
+ *   requests, because one customer can legitimately trigger several credit
+ *   operations inside an hour.
+ * - `checkout`: 2 × a group = **60**, because a group buys once and the headroom
  *   covers abandoned Checkout retries.
  * - `provider_object`: **30**, one publish per plan in a class-sized catalogue.
  *   The Premium tier removes the plan cap entirely, so a creator building out a
@@ -64,7 +64,7 @@
  *   Stripe account, the legitimate rate is "once, ever" (a second one is refused
  *   until the first is disconnected), and there is no documented burst to
  *   multiply. It is deliberately below the ledger classes so an onboarding loop
- *   cannot exhaust the budget a teacher's integration needs.
+ *   cannot exhaust the budget a creator's integration needs.
  *
  * Every ceiling is 250×–3000× *below* the transport limit the API key already
  * has (1000 requests a minute), which is what makes this a domain limit rather

@@ -63,7 +63,7 @@ when there is evidence they are needed.
 | Entity | Responsibility |
 | --- | --- |
 | `connected_accounts` | Creator's Stripe account identity, responsibilities, and payment readiness. |
-| `plans` | Editable service identity: name, description, booking integration, availability. |
+| `plans` | Editable service identity: name, description. |
 | `plan_versions` | Immutable published commercial terms: price in minor units, currency, credits, billing mode, interval, and account-scoped Stripe Product/Price references. |
 | `enrollments` | Customer-to-plan relationship and credit balance projection. Not recurring billing. |
 | `creator_customers` | Local user to Stripe Customer mapping scoped to the connected account. |
@@ -92,7 +92,7 @@ Separate Stripe's reported billing period from the period actually paid and gran
   customer-specific payment requests. Prefer authenticated, single-use Checkout
   Sessions over duplicating customer-specific logic in reusable Payment Links.
 - Credit services own consumption, expiry, grants, and refund-related revocation
-  across UI, API, MCP, and booking integrations.
+  across UI, API, MCP, and external integrations.
 - Stripe remains authoritative for billing state and money movement; the local
   credit ledger remains authoritative for units of service.
 

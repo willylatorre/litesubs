@@ -39,7 +39,7 @@ const ledger = [
 	{
 		date: "1 week ago",
 		type: "Usage",
-		reason: "Lesson completed",
+		reason: "Service completed",
 		amount: -4,
 		balance: 6,
 	},
@@ -185,14 +185,14 @@ export default function SampleWorkspacePage() {
 
 						<div className="space-y-2">
 							<h2 className="text-sm font-semibold">
-								The call your app makes for each lesson
+								The call your app makes for each use
 							</h2>
 							<CodeBlock
 								language="curl · consume one credit"
 								code={`curl -X POST 'https://litesubs.com/api/v1/credits/consume' \\
   -H 'x-api-key: <your token>' \\
   -H 'Content-Type: application/json' \\
-  -d '{"customer":"ana.rivera@example.com","plan":"Algebra Tutoring","amount":1,"reason":"Lesson completed","idempotency_key":"delivery_8812"}'`}
+  -d '{"customer":"ana.rivera@example.com","plan":"Algebra Tutoring","amount":1,"reason":"Service completed","idempotency_key":"delivery_8812"}'`}
 							/>
 						</div>
 					</div>
