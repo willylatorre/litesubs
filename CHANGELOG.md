@@ -313,6 +313,29 @@ All notable changes to this project will be documented in this file.
   `tryAgainIn`; T124's domain limits on the money paths do answer
   `429` + `Retry-After`. The transport-shape fix is a follow-up. Lifecycle
   documented in `docs/INTEGRATION.md`.
+- **Premium is now priced tax-inclusive.** The Premium Price moved from
+  `exclusive` to `inclusive`, so a US buyer in Massachusetts pays $5.00 total
+  ($0.29 of it tax, net $4.71) instead of $5.31; everywhere else is unchanged at
+  $5.00. Stripe refuses to change `tax_behavior` in place, so a new live Price
+  `price_1UiINNRWjb7lNeYoLtuRETZm` was created, `STRIPE_PREMIUM_PRICE_ID` was
+  repointed to it in Coolify, and the app was restarted. The old exclusive Price
+  remains active but unused; there were no live subscriptions to migrate. Product
+  tax code is `txcd_10103000` (SaaS — personal use). See
+  `docs/PLATFORM-BILLING.md` for the worldwide caveat: only MA is registered, so
+  every other jurisdiction still resolves to `not_collecting` and pays $5.00.
+- **Premium sales tax now actually collects.** Live mode had no Stripe Tax
+  registration and every Product carried `txcd_10000000` (General —
+  Electronically Supplied Services), which Stripe Tax rates as non-taxable in
+  Massachusetts — so Premium buyers were charged a flat $5.00 with no tax line
+  even though checkout requested `automatic_tax`. A live MA `state_sales_tax`
+  registration (`taxreg_1UiHnVRWjb7lNeYoyUzgPXlC`) was created, both Products
+  were moved to `txcd_10103000` (SaaS — personal use; `txcd_10103001` is the
+  business-use variant and an equivalent choice in MA), and live
+  `tax/settings` default behavior was corrected to `exclusive`. Verified against
+  the real $5 Price:
+  MA 02138 now totals $5.31 (6.25%), CA and OR stay $5.00. No code changed;
+  the Checkout parameters were already correct. Details and the misleading
+  local Stripe CLI account are recorded in `docs/PLATFORM-BILLING.md`.
 - **Create-plan dialog**: the terms section had three unrelated vertical rhythms —
   a `py-4` wrapper, ad-hoc gaps, and a footer flush against the last field — so
   price, credits, and the submit button shared no baseline. Field spacing is now

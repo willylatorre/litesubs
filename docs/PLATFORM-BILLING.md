@@ -343,9 +343,11 @@ Tax calculation is now requested on the platform subscription, in
   sends it without a Customer, and a first upgrade has only an email; the plugin
   supplies `{address: "auto"}` when a Customer does exist. A session carrying a
   Customer without it fails outright — measured, not assumed.
-- Both Prices now carry `tax_behavior: exclusive` and both Products the
-  `txcd_10000000` tax code, so nothing depends on the account default. **This is
-  permanent**: Stripe does not allow `exclusive` to be changed back.
+- Both Prices carried `tax_behavior: exclusive`. The tax code was initially
+  `txcd_10000000` (General — Electronically Supplied Services) and was **wrong**,
+  see below. `exclusive` cannot be changed in place: **measured**, Stripe refuses
+  with `You cannot update tax_behavior field once it has been specified`. The
+  Price was replaced instead; it is now `inclusive`. See "Pricing display".
 
 **Creator direct charges are deliberately untouched.** Their tax obligation is
 the creator's, on their own connected account; configuring it for them would be
@@ -364,11 +366,95 @@ Proven with `scripts/verify-premium-tax.mts`: a real signed-in creator, the real
 `$5.00`, status `requires_location_inputs` (Stripe will collect an address and
 then calculate). It creates an unpaid session and expires it; nothing is charged.
 
-**Still not collected: registrations.** `tax/registrations` is empty in both
-modes. Stripe Tax with no registration returns 0.00 and raises no error, so a
-buyer is charged $5.00 flat and no tax line appears — the configuration now asks
-for tax, but there is no jurisdiction in which it may collect. Add a
-Massachusetts registration (and any other nexus) before this is called done.
+**Still not collected: registrations** *(superseded 2026-12-02 — see the
+correction below; the claim that the registration existed was wrong)*.
+`tax/registrations` was empty in both modes at the time of writing. Stripe Tax
+with no registration returns 0.00 and raises no error, so a buyer is charged
+$5.00 flat and no tax line appears — the configuration asks for tax, but there
+is no jurisdiction in which it may collect.
+
+#### Pricing display — 2026-12-02: tax is now included in the $5
+
+The Premium Price is `tax_behavior: inclusive`. A US buyer in Massachusetts pays
+**$5.00 total**, of which $0.29 is tax (net $4.71); everywhere else is still
+$5.00. Previously `exclusive`, where MA billed $5.31. The obligation is
+identical either way — only who visibly bears the tax changed. `inclusive` was
+chosen so the advertised price is the price paid, with no surcharge at checkout.
+
+**A new Price was required.** Stripe permanently rejects changing `tax_behavior`
+once set (`You cannot update tax_behavior field once it has been specified`),
+measured against both sandbox and live. The live inclusive Price is
+`price_1UiINNRWjb7lNeYoLtuRETZm` (product `prod_VghLlUdxV7bCgi`, $5/mo, USD),
+and `STRIPE_PREMIUM_PRICE_ID` in Coolify now points at it. The previous
+exclusive Price `price_1UfJwtRWjb7lNeYoVsaj7QhF` was left **active** rather than
+archived: there were no live subscriptions on it, but archiving buys nothing and
+a mistaken archive is harder to undo than a stray active price.
+
+The product tax code is `txcd_10103000` — *SaaS, personal use*.
+`txcd_10103001` is the business-use variant; both compute 6.25% in MA and the
+distinction only matters in the US. The code is a judgement call for the
+operator, not a bug.
+
+**Worldwide remains uncollected outside MA.** Only Massachusetts has a
+registration, so every non-MA address returns `not_collecting` and pays $5.00
+flat — including the EU, UK, Canada, Australia, and Japan. `not_collecting` means
+"no registration here", not "tax-free". EU B2B sales with a valid VAT id rely on
+the existing `tax_id_collection` to produce a reverse charge. Which jurisdictions
+actually require registration is a legal question for a tax advisor; Stripe's
+Dashboard → Tax → Locations monitors live US thresholds only.
+
+#### Correction — 2026-12-02: registration was not the only blocker
+
+Re-measured live mode on 2026-12-02 with the production `rk_live_` key. A
+registration had been believed added; it had not. Two separate faults were
+found, and both are now fixed:
+
+1. **`tax/registrations` was still empty in live mode.** A live
+   `POST /tax/registrations` (US / MA / `state_sales_tax`) created
+   `taxreg_1UiHnVRWjb7lNeYoyUzgPXlC`, status `active`.
+2. **The Product tax code made the registration useless.** Both Products carried
+   `txcd_10000000` (General — Electronically Supplied Services), which Stripe
+   Tax rates as **`product_exempt` in MA**. A live calculation with the MA
+   registration active still returned 0.00. Switching the line item to
+   `txcd_10103000` (*SaaS — personal use*) returned 6.25%. The live Product
+   `prod_VghLlUdxV7bCgi` was changed to `txcd_10103000`; the sandbox Product
+   `prod_VfyjFTB1R7uZWS` was changed to match.
+
+   **Correction to this correction (2026-12-02, same day):** the names were
+   transposed. `txcd_10103000` is SaaS **personal** use and `txcd_10103001` is
+   SaaS **business** use. liteSubs Premium is sold to creators, i.e. businesses,
+   so `txcd_10103001` is the better fit; both compute 6.25% in MA, and the
+   distinction only matters in the US. The product tax code is shown to the
+   customer on invoices, so it is a judgement call for the operator, not a bug.
+   Do not read `txcd_10000000` as "general services" — it is the generic
+   *electronically supplied services* code Stripe advises against for US sales.
+
+Verified live after both fixes, against the real `$5` Price:
+
+| Address | Tax | Total |
+| --- | --- | --- |
+| Cambridge MA 02138 | $0.31 (6.25%) | $5.31 |
+| San Francisco CA 94105 | $0 | $5.00 |
+| Portland OR 97201 | $0 | $5.00 |
+
+A real live Checkout Session created with `lib/premium-checkout.ts`'s exact
+parameters returned `automatic_tax.enabled = true`, `status =
+requires_location_inputs`, `amount_total = 500`, and was expired immediately
+(unpaid). Live `tax/settings.defaults.tax_behavior` was also still
+`inferred_by_currency` despite the earlier note; it is now `exclusive`.
+
+Only MA has a registration, so a buyer elsewhere still pays $5.00 flat. Add
+registrations for any other state where nexus exists. Note that Stripe Tax
+computes on the **shipping/billing address**, so the total shown before an
+address is entered is always the untaxed base.
+
+**The local Stripe CLI is not the Litesubs account.** `stripe whoami` on this
+machine reports *Plannerie* sandbox `acct_15jR8uD70BkSHHyw`, not Litesubs
+`acct_1UahYFRWjb7lNeYo`. `stripe tax registrations list` therefore prints
+nothing about this product, and `--live` is refused there because it is a
+sandbox. Pass `--api-key` with the account's own key, or the output is
+misleading. Read production configuration from Coolify's `STRIPE_SECRET_KEY`,
+not from the CLI's logged-in session.
 
 Recording these because the code is ready and the dashboard is not. Each item was
 verified as *missing* on 2026-11-22 unless noted.
