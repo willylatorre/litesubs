@@ -480,7 +480,9 @@ A platform that includes liteSubs Premium in its own paid plan calls
   is idempotent, so an out-of-order retry cannot re-grant after a revoke.
 - `expiresAt` is the paid-period boundary. An active row whose `expiresAt` has
   passed grants nothing even if the revoke message never arrives; `null` means no
-  boundary (e.g. a lazily-renewed complimentary grant).
+  boundary (e.g. a lazily-renewed complimentary grant). `POST /api/platform/connect`
+  accepts the same optional `revision` and `expiresAt` fields so a one-click
+  connection is bounded by the same paid period.
 - Entitlement remains the OR of the creator's own paid Premium subscription and
   an active, unexpired sponsorship. There is no commission or separate software
   fee on creator sales at either tier; Stripe processing fees stay on the

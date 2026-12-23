@@ -12,7 +12,9 @@ export const runtime = "nodejs";
  * T296 — the platform channel, authenticated like the sponsorship endpoint.
  *
  * `POST /api/platform/connect` provisions the creator and returns a scoped API
- * key (plus an optional browser session handoff). `POST { action:
+ * key (plus an optional browser session handoff). It accepts the same optional
+ * `revision` and `expiresAt` fields as the sponsorship endpoint so a one-click
+ * connection is bounded by the platform's paid period. `POST { action:
  * "disconnect" }` revokes the platform's keys and sessions.
  *
  * The raw key is returned **once** and is never logged. The response is
@@ -43,6 +45,8 @@ export async function POST(request: Request) {
 			name?: unknown;
 			creatorId?: unknown;
 			session?: unknown;
+			revision?: unknown;
+			expiresAt?: unknown;
 		};
 		const result =
 			body.action === "disconnect"

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { eq } from "drizzle-orm";
 import { db } from "@/app/db";
 import { apikey } from "@/app/db/mcp-auth-schema";
-import { session, user } from "@/app/db/schema";
+import { creatorSponsorship, session, user } from "@/app/db/schema";
 
 /**
  * T296: the platform channel, proved through the real route and the real
@@ -80,7 +80,10 @@ test("the platform channel provisions, rotates and revokes a connection", {
 	});
 
 	await t.test("one click provisions the account, Premium and a working key", async () => {
-		const response = await POST(platformRequest({ email, name: "Teacher One" }));
+		const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+		const response = await POST(
+			platformRequest({ email, name: "Teacher One", revision: 100, expiresAt }),
+		);
 		assert.equal(response.status, 200, await response.clone().text());
 		const result = await response.json();
 		creatorId = result.creatorId;
@@ -89,6 +92,11 @@ test("the platform channel provisions, rotates and revokes a connection", {
 		assert.equal(result.tier, "premium");
 		assert.ok(apiKey.startsWith("ls_"));
 		assert.equal(result.session, undefined, "no browser session unless asked");
+		const sponsorship = await db.query.creatorSponsorship.findFirst({
+			where: eq(creatorSponsorship.creatorId, creatorId),
+		});
+		assert.equal(sponsorship?.revision, 100);
+		assert.equal(sponsorship?.expiresAt?.toISOString(), expiresAt);
 
 		// The raw key works against the real credential boundary, and carries the
 		// scopes Plannerie needs — read plans, not just identify itself.

@@ -88,6 +88,10 @@ export type PlatformConnectInput = {
 	name?: unknown;
 	/** Request a browser handoff (used for the Stripe Connect return). */
 	session?: unknown;
+	/** Monotonic platform revision for the sponsorship record. */
+	revision?: unknown;
+	/** Paid-period boundary for the sponsorship record. */
+	expiresAt?: unknown;
 };
 
 export type PlatformConnectResult = {
@@ -131,6 +135,35 @@ export async function connectPlatformCreator(
 			? input.name.trim().slice(0, 200)
 			: (email.split("@")[0] ?? "Creator").replace(/[._-]+/g, " ").trim() ||
 				"Creator";
+
+	// Validate the versioned sponsorship fields before creating an account so an
+	// invalid request cannot leave a user row behind.
+	const revision = input.revision === undefined ? Date.now() : input.revision;
+	if (
+		typeof revision !== "number" ||
+		!Number.isSafeInteger(revision) ||
+		revision < 0
+	) {
+		throw new ServiceError(
+			"INVALID_INPUT",
+			"revision must be a non-negative integer",
+			400,
+		);
+	}
+	let expiresAt: Date | null = null;
+	if (input.expiresAt !== undefined && input.expiresAt !== null) {
+		if (typeof input.expiresAt !== "string" && !(input.expiresAt instanceof Date)) {
+			throw new ServiceError("INVALID_INPUT", "expiresAt must be an ISO date", 400);
+		}
+		const parsed =
+			input.expiresAt instanceof Date
+				? input.expiresAt
+				: new Date(input.expiresAt);
+		if (Number.isNaN(parsed.getTime())) {
+			throw new ServiceError("INVALID_INPUT", "expiresAt must be an ISO date", 400);
+		}
+		expiresAt = parsed;
+	}
 
 	const target = await db.transaction(async (tx) => {
 		const existing = await tx.query.user.findFirst({
@@ -181,7 +214,8 @@ export async function connectPlatformCreator(
 		creatorId: target.id,
 		source: "plannerie",
 		active: true,
-		revision: Date.now(),
+		revision,
+		expiresAt,
 	});
 	const entitlement = await getEntitlement(target.id);
 	if (!entitlement.canUseDeveloperFeatures) {
