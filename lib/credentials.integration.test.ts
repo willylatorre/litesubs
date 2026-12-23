@@ -338,7 +338,11 @@ test("scoped API keys gate the /api/v1 surface", {
 				assert.equal(revoked.status, unknown.status);
 				const revokedBody = (await revoked.json()) as { code?: string };
 				const unknownBody = (await unknown.json()) as { code?: string };
-				assert.equal(revokedBody.code, unknownBody.code);
+				assert.deepEqual(
+					revokedBody,
+					unknownBody,
+					"the entire response body must be indistinguishable, not only the code",
+				);
 				assert.equal(revoked.status, 401);
 				assert.equal(revokedBody.code, "INVALID_API_KEY");
 			},
